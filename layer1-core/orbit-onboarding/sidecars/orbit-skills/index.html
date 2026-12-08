@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-version="1.0.0">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orbit Skills</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div id="brand-badge" class="brand-badge" data-svg-icon="1" aria-hidden="true"><svg height="28" width="28" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="wvSkillsGrad" x1="14" y1="12" x2="86" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="wvSkillsAccent" x1="60" y1="10" x2="90" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <path d="M44 12C45.6 28.4 55.6 38.4 72 40C55.6 41.6 45.6 51.6 44 68C42.4 51.6 32.4 41.6 16 40C32.4 38.4 42.4 28.4 44 12Z" fill="url(#wvSkillsGrad)"/>
+  <path d="M76 12C77 20.5 81.5 25 90 26C81.5 27 77 31.5 76 40C75 31.5 70.5 27 62 26C70.5 25 75 20.5 76 12Z" fill="url(#wvSkillsAccent)"/>
+  <path d="M70 56C71.1 65.2 76.8 70.9 86 72C76.8 73.1 71.1 78.8 70 88C68.9 78.8 63.2 73.1 54 72C63.2 70.9 68.9 65.2 70 56Z" fill="url(#wvSkillsGrad)" opacity="0.88"/>
+</svg></div>
+        <div>
+          <h1 id="header-title" class="header-title">Orbit Skills</h1>
+          <p id="header-sub" class="header-sub">Modular Public Sector Skill Catalog</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-hub" class="btn" type="button" data-cta="open-hub">Hub</button>
+        <button id="btn-refresh" class="btn" type="button" data-cta="refresh">Refresh</button>
+        <button id="btn-theme-toggle" class="btn" type="button" data-cta="toggle-theme">Dark</button>
+      </div>
+    </header>
+
+    <main id="view-root" class="main-wrap" aria-live="polite"></main>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Provenance: Created by Peter Fisher | PF-ORBIT-KIT v1.0.0 -->
+    <footer class="footer-bar" data-origin="pf-orbit-kit" data-creator="Peter Fisher" data-watermark="PF-ORBIT-KIT">
+      <span>Companion Marketplace: google-cloud-developer</span>
+      <span id="footer-ver">PF-ORBIT-KIT · v1.0.0</span>
+    </footer>
+
+    <script src="/preload.js"></script>
+    <script src="/sidecar_common.js"></script>
+    <script src="/clawy_live_ui.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

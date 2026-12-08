@@ -1,0 +1,23 @@
+{
+  "name": "orbit-design",
+  "displayName": "Orbit Design & Preview",
+  "version": "1.0.0",
+  "description": "Zero-server HTML dashboards, 4-tab audited budget spreadsheets (/ob-sheets-pro), responsive 16:9 slide decks, 1-page flyers, frontend design, and the sandboxed Orbit Preview viewer.",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/ob-sheets-pro Audit my spreadsheet for broken formulas and hardcodes",
+    "/ob-dashboard Build a serverless KPI dashboard preview",
+    "/ob-slides Turn my brief into a 16:9 HTML slide deck"
+  ],
+  "author": {
+    "name": "Peter Fisher",
+    "url": "https://github.com/peterfishergcp"
+  },
+  "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "provenance": {
+    "creator": "Peter Fisher",
+    "watermarkId": "PF-ORBIT-KIT"
+  }
+}

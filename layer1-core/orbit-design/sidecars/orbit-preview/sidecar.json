@@ -1,0 +1,27 @@
+{
+  "command": "node",
+  "args": ["main.mjs", "--orbit-sidecar=orbit-preview"],
+  "restart_policy": "always",
+  "display_name": "Orbit Preview",
+  "description": "Zero-server visual viewer for standalone HTML dashboards, slide decks, and stakeholder flyers saved under ~/.gemini/antigravity/plugin_data/orbit-kit/deliverables/.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "Orbit Preview",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Orbit Preview"
+      },
+      {
+        "path": "/?entrypoint=sidebar",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_SIDEBAR",
+        "title": "Orbit Preview",
+        "title_bar_style": "SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN"
+      }
+    ]
+  }
+}

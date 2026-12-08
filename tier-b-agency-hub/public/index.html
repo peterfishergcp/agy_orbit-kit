@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agency Skill &amp; Telemetry Hub</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">OB</div>
+        <div>
+          <h1 id="org-title" class="brand-title">Public Sector Agency</h1>
+          <p class="brand-sub">Tier B Zone 2 · IAP-Protected Skill, Bulletin &amp; Telemetry Hub</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span id="user-pill" class="pill pill-muted">Checking session...</span>
+        <button id="btn-refresh" class="btn btn-secondary" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <section id="dev-auth-bar" class="dev-auth-bar hidden" aria-label="Local loopback dev identity">
+      <span>Local loopback dev mode: enter a test email for in-memory session header (never stored in browser storage):</span>
+      <input id="dev-email-input" type="email" placeholder="admin@agency.example.gov" autocomplete="off" />
+      <button id="btn-dev-auth" class="btn btn-primary" type="button">Use Identity</button>
+    </section>
+
+    <nav class="tabbar" role="tablist" aria-label="Hub sections">
+      <button class="tab active" data-tab="catalog" role="tab" type="button">Approved Catalog</button>
+      <button class="tab" data-tab="submit" role="tab" type="button">Submit Skill</button>
+      <button class="tab" data-tab="queue" role="tab" type="button">Admin Approval Queue</button>
+      <button class="tab" data-tab="bulletins" role="tab" type="button">M-W-F Bulletins</button>
+      <button class="tab" data-tab="telemetry" role="tab" type="button">Telemetry</button>
+      <button class="tab" data-tab="audit" role="tab" type="button">Audit Log</button>
+    </nav>
+
+    <main id="view-root" class="container" aria-live="polite"></main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Provenance: Created by Peter Fisher | PF-ORBIT-KIT v1.0.0 -->
+    <footer class="footer" data-origin="pf-orbit-kit" data-creator="Peter Fisher" data-watermark="PF-ORBIT-KIT">
+      <span>Orbit Kit for Antigravity · Tier B Hub v1.0.0 · Apache-2.0</span>
+      <span>Zero npm runtime dependencies · IAP ES256 fail-closed auth</span>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

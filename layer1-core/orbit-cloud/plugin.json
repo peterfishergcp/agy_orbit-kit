@@ -1,0 +1,23 @@
+{
+  "name": "orbit-cloud",
+  "displayName": "Orbit Cloud Engineering",
+  "version": "1.0.0",
+  "description": "BigQuery SQL translation, Google Cloud CLI onboarding, IAP-protected Cloud Run deployment, legacy refactoring, official Marketplace cloud skill lookup, and /ob-port-prototype.",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/ob-port-prototype Inspect an exported prototype and plan a Zone 2 Cloud Run migration",
+    "/ob-connect-cloud Verify my gcloud CLI and agency project setup",
+    "/ob-bigquery-architect Translate legacy SQL to parameterized BigQuery SQL"
+  ],
+  "author": {
+    "name": "Peter Fisher",
+    "url": "https://github.com/peterfishergcp"
+  },
+  "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "provenance": {
+    "creator": "Peter Fisher",
+    "watermarkId": "PF-ORBIT-KIT"
+  }
+}

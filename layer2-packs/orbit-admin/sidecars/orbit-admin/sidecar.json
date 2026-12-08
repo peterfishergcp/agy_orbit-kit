@@ -1,0 +1,27 @@
+{
+  "command": "node",
+  "args": ["main.mjs", "--orbit-sidecar=orbit-admin"],
+  "restart_policy": "always",
+  "display_name": "Orbit Admin",
+  "description": "Privileged IT Admin Center for the Orbit Kit for Antigravity: project switcher, 8 dry-run playbooks, 5 project-scoped dashboard sub-tabs, security drift matrix, floor-first tokenomics calculator, Tier B approvals preview, and Layer 3 agency-config.json editor.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "Orbit Admin",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Orbit Admin"
+      },
+      {
+        "path": "/?entrypoint=sidebar",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_SIDEBAR",
+        "title": "Orbit Admin",
+        "title_bar_style": "SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN"
+      }
+    ]
+  }
+}

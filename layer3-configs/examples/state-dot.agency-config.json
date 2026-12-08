@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "org": {
+    "id": "state-dot-example",
+    "displayName": "State Department of Transportation",
+    "shortPrefix": "StateDOT",
+    "domain": "dot.state.example.gov",
+    "timezone": "America/Chicago",
+    "supportContact": "cloud-platform@dot.state.example.gov"
+  },
+  "brand": {
+    "primaryHex": "#0B3D2E",
+    "goldHex": "#E0A82E",
+    "rustHex": "#B84A27",
+    "surfaceHex": "#F3F6F5",
+    "accentLabel": "DOT Zone 2"
+  },
+  "gcp": {
+    "defaultProjectId": "statedot-ai-zone2-prod",
+    "allowedProjects": ["statedot-ai-zone2-prod", "statedot-analytics-nonprod"],
+    "region": "us-central1",
+    "accessMode": "iap",
+    "authorizedPrincipal": "group:dot-agy-deployers@dot.state.example.gov",
+    "runtimeServiceAccount": "orbitapp-runtime@statedot-ai-zone2-prod.iam.gserviceaccount.com",
+    "createServiceAccountIfMissing": false,
+    "complianceFrameworks": ["FedRAMP-Moderate", "StateRAMP"]
+  },
+  "packs": {
+    "releaseTag": "orbit-v1.0.0",
+    "verticalPacks": ["orbit-pack-gov"],
+    "adminEnabled": true,
+    "recommendedCompanionPlugins": ["google-cloud-developer"]
+  },
+  "bulletins": {
+    "enabled": true,
+    "cadence": "MWF",
+    "feedUrl": "https://skill-hub.dot-zone2.example.gov/api/bulletins"
+  },
+  "enterpriseHub": {
+    "enabled": true,
+    "hubBaseUrl": "https://skill-hub.dot-zone2.example.gov",
+    "groundingDatastores": [
+      { "id": "procurement-manuals", "label": "DOT Procurement & Grant Manuals" },
+      { "id": "fhwa-guidance", "label": "FHWA Compliance Reference" }
+    ]
+  },
+  "guardrails": {
+    "allow3pModels": false,
+    "monthlyCloudFloorUsd": 3500,
+    "perUserSoftCapUsd": 35,
+    "requireDryRunConfirm": true
+  }
+}

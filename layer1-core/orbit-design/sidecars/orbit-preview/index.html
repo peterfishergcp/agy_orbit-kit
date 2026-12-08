@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-version="1.0.0">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orbit Preview</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div id="brand-badge" class="brand-badge" data-svg-icon="1" aria-hidden="true"><svg height="28" width="28" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="wvPreviewGrad" x1="14" y1="14" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
+    </linearGradient>
+  </defs>
+  <circle cx="44" cy="44" r="26" stroke="url(#wvPreviewGrad)" stroke-width="11"/>
+  <circle cx="44" cy="44" r="15" fill="#3B82F6" fill-opacity="0.14"/>
+  <path d="M34 34C37.5 30.5 42.5 29 47.5 30" stroke="#60A5FA" stroke-width="5" stroke-linecap="round"/>
+  <path d="M64 64L85 85" stroke="url(#wvPreviewGrad)" stroke-width="12" stroke-linecap="round"/>
+</svg></div>
+        <div>
+          <h1 id="header-title" class="header-title">Orbit Preview</h1>
+          <p id="header-sub" class="header-sub">Standalone HTML Deliverable Viewer</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-hub" class="btn" type="button" data-cta="open-hub">Hub</button>
+        <button id="btn-refresh" class="btn" type="button" data-cta="refresh">Refresh</button>
+        <button id="btn-theme-toggle" class="btn" type="button" data-cta="toggle-theme">Dark</button>
+      </div>
+    </header>
+
+    <main id="view-root" class="main-wrap" aria-live="polite"></main>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Provenance: Created by Peter Fisher | PF-ORBIT-KIT v1.0.0 -->
+    <footer class="footer-bar" data-origin="pf-orbit-kit" data-creator="Peter Fisher" data-watermark="PF-ORBIT-KIT">
+      <span>Sandboxed preview · zero local HTTP server ports</span>
+      <span id="footer-ver">PF-ORBIT-KIT · v1.0.0</span>
+    </footer>
+
+    <script src="/preload.js"></script>
+    <script src="/sidecar_common.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

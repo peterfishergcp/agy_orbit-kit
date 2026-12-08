@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "1.0",
+  "org": {
+    "id": "state-univ-example",
+    "displayName": "State University System",
+    "shortPrefix": "StateU",
+    "domain": "stateu.example.edu",
+    "timezone": "America/Denver",
+    "supportContact": "research-it@stateu.example.edu"
+  },
+  "brand": {
+    "primaryHex": "#3B1C5A",
+    "goldHex": "#D4A017",
+    "rustHex": "#A63A2B",
+    "surfaceHex": "#F6F4F8",
+    "accentLabel": "Campus AI"
+  },
+  "gcp": {
+    "defaultProjectId": "stateu-campus-ai-dev",
+    "allowedProjects": ["stateu-campus-ai-dev", "stateu-grants-zone2"],
+    "region": "us-west1",
+    "accessMode": "iap",
+    "authorizedPrincipal": "group:faculty-ai-builders@stateu.example.edu",
+    "runtimeServiceAccount": "orbitapp-runtime@stateu-campus-ai-dev.iam.gserviceaccount.com",
+    "createServiceAccountIfMissing": false,
+    "complianceFrameworks": ["FERPA", "HIPAA"]
+  },
+  "packs": {
+    "releaseTag": "orbit-v1.0.0",
+    "verticalPacks": ["orbit-pack-higher-ed", "orbit-pack-gov"],
+    "adminEnabled": false,
+    "recommendedCompanionPlugins": ["google-cloud-developer"]
+  },
+  "bulletins": {
+    "enabled": true,
+    "cadence": "MWF",
+    "feedUrl": ""
+  },
+  "enterpriseHub": {
+    "enabled": false,
+    "hubBaseUrl": "",
+    "groundingDatastores": [
+      { "id": "sponsored-programs", "label": "Sponsored Programs & IRB Policy" }
+    ]
+  },
+  "guardrails": {
+    "allow3pModels": false,
+    "monthlyCloudFloorUsd": 2000,
+    "perUserSoftCapUsd": 25,
+    "requireDryRunConfirm": true
+  }
+}

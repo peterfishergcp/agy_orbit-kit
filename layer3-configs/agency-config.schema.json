@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity-orbit-kit.local/schemas/agency-config.schema.json",
+  "title": "Orbit Kit for Antigravity — Layer 3 Zero-Code Agency Configuration",
+  "description": "Pure declarative configuration consumed by Layer 1 Core plugins, Layer 2 Vertical packs, and the optional Layer 2 Orbit Admin Center. Contains zero executable scripts or prompt instructions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "org", "brand", "gcp", "packs"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "org": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "displayName", "shortPrefix", "domain"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shortPrefix": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "domain": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{1,120}\\.[a-z]{2,24}$" },
+        "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(?:/[A-Za-z0-9_+-]+)+$" },
+        "supportContact": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "brand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primaryHex", "goldHex", "rustHex"],
+      "properties": {
+        "primaryHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "goldHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "rustHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "surfaceHex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "accentLabel": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "gcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultProjectId", "region", "accessMode", "authorizedPrincipal", "runtimeServiceAccount"],
+      "properties": {
+        "defaultProjectId": { "type": "string", "pattern": "^$|^[a-z][a-z0-9-]{4,28}[a-z0-9]$" },
+        "allowedProjects": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$" }
+        },
+        "region": { "type": "string", "pattern": "^[a-z]+-[a-z]+[0-9]+$" },
+        "accessMode": { "type": "string", "enum": ["iap", "internal-only"] },
+        "authorizedPrincipal": { "type": "string", "maxLength": 160 },
+        "runtimeServiceAccount": { "type": "string", "maxLength": 160 },
+        "createServiceAccountIfMissing": { "type": "boolean" },
+        "complianceFrameworks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "enum": ["FedRAMP-Moderate", "FedRAMP-High", "CJIS", "HIPAA", "FERPA", "IRS-1075", "StateRAMP", "SOC2"]
+          }
+        }
+      }
+    },
+    "packs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["releaseTag", "verticalPacks", "adminEnabled"],
+      "properties": {
+        "releaseTag": { "type": "string", "pattern": "^orbit-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z0-9.]+)?$" },
+        "verticalPacks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "enum": ["orbit-pack-gov", "orbit-pack-higher-ed"] }
+        },
+        "adminEnabled": { "type": "boolean" },
+        "recommendedCompanionPlugins": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}$" }
+        }
+      }
+    },
+    "bulletins": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "cadence": { "type": "string", "enum": ["MWF", "WEEKLY", "MANUAL"] },
+        "feedUrl": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "skillSharing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["local-export", "git-repo", "tier-b-hub"] },
+        "requireAdminApproval": { "type": "boolean", "const": true },
+        "gitRepo": { "type": "string", "pattern": "^$|^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+        "gitBranch": { "type": "string", "pattern": "^[A-Za-z0-9._/-]{1,64}$" },
+        "skillsPath": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9/_-]{0,64}$" },
+        "submissionUrl": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "enterpriseHub": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "hubBaseUrl": { "type": "string", "maxLength": 300 },
+        "groundingDatastores": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$" },
+              "label": { "type": "string", "minLength": 2, "maxLength": 80 }
+            }
+          }
+        }
+      }
+    },
+    "guardrails": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow3pModels": { "type": "boolean" },
+        "monthlyCloudFloorUsd": { "type": "number", "minimum": 0, "maximum": 10000000 },
+        "perUserSoftCapUsd": { "type": "number", "minimum": 1, "maximum": 10000 },
+        "requireDryRunConfirm": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "command": "node",
+  "args": ["main.mjs", "--orbit-sidecar=orbit-hub"],
+  "restart_policy": "always",
+  "display_name": "Orbit Hub",
+  "description": "Zero-footprint Public Sector workspace hub: display-only M-W-F enablement bulletins, quick ask bar, local action items, initiatives, stakeholders, and Share Skill export/Tier B submission.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "Orbit Hub",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Orbit Hub"
+      },
+      {
+        "path": "/?entrypoint=sidebar",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_SIDEBAR",
+        "title": "Orbit Hub",
+        "title_bar_style": "SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN"
+      }
+    ]
+  }
+}
