@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity-orbit-kit.local/schemas/bulletin.schema.json",
+  "title": "Display-Only M-W-F Enablement Bulletin Feed",
+  "description": "Strict display-only announcement feed for Monday/Wednesday/Friday Antigravity adoption notices. Executable remote prompt text (e.g., actionPrompt/ctaPrompt) is explicitly forbidden by additionalProperties: false.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "updatedAt", "cadence", "activeId", "items"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "cadence": { "type": "string", "enum": ["MWF", "WEEKLY"] },
+    "activeId": { "type": "string", "pattern": "^[a-z0-9._-]{3,64}$" },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "daySlot", "publishDate", "category", "badge", "title", "summary", "ctaLabel"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9._-]{3,64}$" },
+          "daySlot": { "type": "string", "enum": ["MON", "WED", "FRI"] },
+          "publishDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+          "category": { "type": "string", "enum": ["skill-drop", "slash-command", "setup-tip", "workflow-recipe", "admin-notice"] },
+          "badge": { "type": "string", "minLength": 2, "maxLength": 48 },
+          "title": { "type": "string", "minLength": 3, "maxLength": 96 },
+          "summary": { "type": "string", "minLength": 10, "maxLength": 260 },
+          "ctaLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+          "localSkillId": { "type": "string", "pattern": "^ob-[a-z0-9-]{2,48}$" },
+          "slashCommand": { "type": "string", "enum": ["/grill-me", "/plan", "/learn", "/btw", "/compact", "/automation", "/generative_ui", "/review-agent"] },
+          "docsUrl": { "type": "string", "pattern": "^https://(antigravity\\.google|cloud\\.google\\.com|docs\\.cloud\\.google\\.com|ai\\.google\\.dev|github\\.com/google|github\\.com/google-gemini)/[^\\s\"'<>]{1,220}$" }
+        }
+      }
+    }
+  }
+}

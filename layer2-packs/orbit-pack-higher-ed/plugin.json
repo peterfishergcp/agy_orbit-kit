@@ -1,0 +1,22 @@
+{
+  "name": "orbit-pack-higher-ed",
+  "displayName": "Orbit Pack - Higher Education",
+  "version": "1.0.0",
+  "description": "Optional Layer 2 vertical pack for universities and colleges: sponsored research grant proposal checks and WCAG 2.1 AA / ADA Title II syllabus accessibility audits.",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/ob-grant-proposal-check Audit my grant proposal package against solicitation requirements",
+    "/ob-syllabus-accessibility Check my syllabus for WCAG 2.1 AA and ADA Title II readiness"
+  ],
+  "author": {
+    "name": "Peter Fisher",
+    "url": "https://github.com/peterfishergcp"
+  },
+  "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "provenance": {
+    "creator": "Peter Fisher",
+    "watermarkId": "PF-ORBIT-KIT"
+  }
+}

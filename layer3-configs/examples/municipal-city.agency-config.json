@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1.0",
+  "org": {
+    "id": "metro-city-pilot",
+    "displayName": "City Innovation Pilot",
+    "shortPrefix": "CityAI",
+    "domain": "city.example.gov",
+    "timezone": "America/Los_Angeles",
+    "supportContact": "it-pilot@city.example.gov"
+  },
+  "brand": {
+    "primaryHex": "#164E63",
+    "goldHex": "#D99B26",
+    "rustHex": "#B9382C",
+    "surfaceHex": "#F3F7F9",
+    "accentLabel": "Tier A Pilot"
+  },
+  "gcp": {
+    "defaultProjectId": "",
+    "allowedProjects": [],
+    "region": "us-west1",
+    "accessMode": "iap",
+    "authorizedPrincipal": "group:city-pilot-users@city.example.gov",
+    "runtimeServiceAccount": "orbitapp-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com",
+    "createServiceAccountIfMissing": false,
+    "complianceFrameworks": ["SOC2"]
+  },
+  "packs": {
+    "releaseTag": "orbit-v1.0.0",
+    "verticalPacks": ["orbit-pack-gov"],
+    "adminEnabled": false,
+    "recommendedCompanionPlugins": []
+  },
+  "bulletins": {
+    "enabled": true,
+    "cadence": "MWF",
+    "feedUrl": ""
+  },
+  "enterpriseHub": {
+    "enabled": false,
+    "hubBaseUrl": "",
+    "groundingDatastores": []
+  },
+  "guardrails": {
+    "allow3pModels": false,
+    "monthlyCloudFloorUsd": 1000,
+    "perUserSoftCapUsd": 30,
+    "requireDryRunConfirm": true
+  }
+}

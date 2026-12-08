@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "org": {
+    "id": "public-sector-default",
+    "displayName": "Public Sector Agency",
+    "shortPrefix": "Orbit",
+    "domain": "agency.example.gov",
+    "timezone": "America/New_York",
+    "supportContact": "ai-helpdesk@agency.example.gov"
+  },
+  "brand": {
+    "primaryHex": "#053254",
+    "goldHex": "#D5A245",
+    "rustHex": "#C1452C",
+    "surfaceHex": "#F4F6F8",
+    "accentLabel": "Civic Standard"
+  },
+  "gcp": {
+    "defaultProjectId": "",
+    "allowedProjects": [],
+    "region": "us-east4",
+    "accessMode": "iap",
+    "authorizedPrincipal": "group:antigravity-deployers@agency.example.gov",
+    "runtimeServiceAccount": "orbitapp-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com",
+    "createServiceAccountIfMissing": false,
+    "complianceFrameworks": ["FedRAMP-Moderate"]
+  },
+  "packs": {
+    "releaseTag": "orbit-v1.0.0",
+    "verticalPacks": ["orbit-pack-gov"],
+    "adminEnabled": false,
+    "recommendedCompanionPlugins": ["google-cloud-developer"]
+  },
+  "bulletins": {
+    "enabled": true,
+    "cadence": "MWF",
+    "feedUrl": ""
+  },
+  "skillSharing": {
+    "mode": "local-export",
+    "requireAdminApproval": true,
+    "gitRepo": "",
+    "gitBranch": "main",
+    "skillsPath": "approved-skills",
+    "submissionUrl": ""
+  },
+  "enterpriseHub": {
+    "enabled": false,
+    "hubBaseUrl": "",
+    "groundingDatastores": []
+  },
+  "guardrails": {
+    "allow3pModels": false,
+    "monthlyCloudFloorUsd": 1500,
+    "perUserSoftCapUsd": 30,
+    "requireDryRunConfirm": true
+  }
+}

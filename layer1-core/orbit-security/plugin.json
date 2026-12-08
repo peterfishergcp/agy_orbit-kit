@@ -1,0 +1,22 @@
+{
+  "name": "orbit-security",
+  "displayName": "Orbit Security Guardrails",
+  "version": "1.0.0",
+  "description": "Always-on secure coding guardrails, IAM and Secret Manager hygiene audits, and OWASP/Well-Architected/Assured Workloads architecture reviews.",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/ob-security-audit Audit this code or architecture for security risks",
+    "/ob-iam-secret-hygiene Check manifests for hardcoded secrets and broad IAM roles"
+  ],
+  "author": {
+    "name": "Peter Fisher",
+    "url": "https://github.com/peterfishergcp"
+  },
+  "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "provenance": {
+    "creator": "Peter Fisher",
+    "watermarkId": "PF-ORBIT-KIT"
+  }
+}

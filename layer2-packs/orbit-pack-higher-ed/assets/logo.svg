@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ED">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1F4E3D" stroke="#D5A245" stroke-width="4"/>
+  <polygon points="32,11 49,21 32,27 15,21" fill="#D5A245" opacity="0.92"/>
+  <text x="32" y="48" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="800" fill="#FFFFFF">ED</text>
+</svg>

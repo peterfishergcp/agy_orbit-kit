@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1.0",
+  "updatedAt": "2026-12-07T13:00:00Z",
+  "cadence": "MWF",
+  "activeId": "2026-12-07-mon-sheets-pro",
+  "items": [
+    {
+      "id": "2026-12-07-mon-sheets-pro",
+      "daySlot": "MON",
+      "publishDate": "2026-12-07",
+      "category": "skill-drop",
+      "badge": "Monday Skill Drop · /ob-sheets-pro",
+      "title": "Audit Spreadsheets & Build 4-Tab Budgets",
+      "summary": "Check .xlsx, CSV, and Google Sheets files for broken formulas, hardcoded overrides, and double-counting, then output a 4-tab budget and variance workbook. Pair with /grill-me for guided setup.",
+      "ctaLabel": "Try /ob-sheets-pro →",
+      "localSkillId": "ob-sheets-pro"
+    },
+    {
+      "id": "2026-12-09-wed-grill-me",
+      "daySlot": "WED",
+      "publishDate": "2026-12-09",
+      "category": "slash-command",
+      "badge": "Wednesday Tip · /grill-me",
+      "title": "Get Better First Drafts With /grill-me",
+      "summary": "Built right into Antigravity Desktop with no install required. Start complex requests with /grill-me (or /plan /grill-me) to answer one quick question at a time before output is generated.",
+      "ctaLabel": "Try /grill-me →",
+      "slashCommand": "/grill-me",
+      "docsUrl": "https://antigravity.google/docs/slash-commands/"
+    },
+    {
+      "id": "2026-12-11-fri-gcloud-cli",
+      "daySlot": "FRI",
+      "publishDate": "2026-12-11",
+      "category": "setup-tip",
+      "badge": "Friday Enablement · gcloud CLI",
+      "title": "Install & Verify the Google Cloud CLI",
+      "summary": "Ready to move from local Stage 1 previews to your agency's IAP-protected Cloud Run sandbox? Follow our /ob-connect-cloud checklist or the official Google Cloud CLI installer guide.",
+      "ctaLabel": "Open gcloud Guide ↗",
+      "localSkillId": "ob-connect-cloud",
+      "docsUrl": "https://cloud.google.com/sdk/docs/install"
+    }
+  ]
+}

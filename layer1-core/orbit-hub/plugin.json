@@ -1,0 +1,23 @@
+{
+  "name": "orbit-hub",
+  "displayName": "Orbit Hub",
+  "version": "1.0.0",
+  "description": "Workspace hub sidecar with display-only M-W-F bulletins, local Markdown memory, initiatives, stakeholders, and clean skill export/sharing.",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/ob-memory Initialize my workspace memory under orbit-kit",
+    "/ob-meeting-prep Build a 1-page pre-meeting brief with SCQA pushback",
+    "/ob-weekly-impact Summarize my completions at 3 altitudes"
+  ],
+  "author": {
+    "name": "Peter Fisher",
+    "url": "https://github.com/peterfishergcp"
+  },
+  "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "provenance": {
+    "creator": "Peter Fisher",
+    "watermarkId": "PF-ORBIT-KIT"
+  }
+}

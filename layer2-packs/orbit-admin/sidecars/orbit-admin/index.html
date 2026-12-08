@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-version="1.0.0">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orbit Admin</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div id="brand-badge" class="brand-badge" data-svg-icon="1" aria-hidden="true"><svg height="28" width="28" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="shieldBg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E4F82"/>
+      <stop offset="55%" stop-color="#053254"/>
+      <stop offset="100%" stop-color="#021D33"/>
+    </linearGradient>
+    <linearGradient id="shieldRim" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2CE7E"/>
+      <stop offset="50%" stop-color="#D5A245"/>
+      <stop offset="100%" stop-color="#A6741D"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#shieldBg)"/>
+  <path d="M32 7L52 15.5V31.5C52 44.8 43.2 54.4 32 58.2C20.8 54.4 12 44.8 12 31.5V15.5L32 7Z" fill="#08385E" stroke="url(#shieldRim)" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M32 10.5L48.5 17.5V31.3C48.5 42.3 41.2 50.6 32 54.2V10.5Z" fill="#FFFFFF" fill-opacity="0.08"/>
+  <circle cx="32" cy="31" r="11" stroke="#D5A245" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="3 2.5"/>
+  <path d="M32 19L35.2 27.8L44 31L35.2 34.2L32 43L28.8 34.2L20 31L28.8 27.8L32 19Z" fill="#FFFFFF"/>
+  <circle cx="32" cy="31" r="3" fill="#D5A245"/>
+</svg></div>
+        <div>
+          <h1 id="header-title" class="header-title">Orbit Admin</h1>
+          <p id="header-sub" class="header-sub">Privileged IT Admin &amp; Governance Center</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <select id="project-select" class="select" aria-label="Active GCP project"></select>
+        <button id="btn-open-hub" class="btn" type="button" data-cta="open-hub">Hub</button>
+        <button id="btn-refresh" class="btn" type="button" data-cta="refresh">Refresh</button>
+        <button id="btn-theme-toggle" class="btn" type="button" data-cta="toggle-theme">Dark</button>
+      </div>
+    </header>
+
+    <nav class="nav-pills" role="tablist" aria-label="Orbit Admin views">
+      <button class="nav-pill active" data-tab="admin" role="tab" type="button">Admin</button>
+      <button class="nav-pill" data-tab="playbooks" role="tab" type="button">Playbooks</button>
+      <button class="nav-pill" data-tab="dashboards" role="tab" type="button">Dashboards</button>
+      <button class="nav-pill" data-tab="security" role="tab" type="button">Security</button>
+      <button class="nav-pill" data-tab="tokenomics" role="tab" type="button">Tokenomics</button>
+      <button class="nav-pill" data-tab="approvals" role="tab" type="button">Approvals</button>
+      <button class="nav-pill" data-tab="configurations" role="tab" type="button">Configurations</button>
+      <button class="nav-pill" data-tab="permissions" role="tab" type="button">Permissions &amp; Groups</button>
+    </nav>
+
+    <main id="view-root" class="main-wrap" aria-live="polite"></main>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Provenance: Created by Peter Fisher | PF-ORBIT-ADMIN v1.0.0 -->
+    <footer class="footer-bar" data-origin="pf-orbit-kit" data-creator="Peter Fisher" data-watermark="PF-ORBIT-ADMIN">
+      <span>Read-only discovery · Dry-run &amp; rollback mandatory before any mutation</span>
+      <span id="footer-ver">PF-ORBIT-ADMIN · v1.0.0</span>
+    </footer>
+
+    <script src="/preload.js"></script>
+    <script src="/sidecar_common.js"></script>
+    <script src="/config_wizard_ui.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
