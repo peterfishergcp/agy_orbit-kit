@@ -120,19 +120,7 @@ Orbit Kit separates lifecycle operations so IT teams can update each plane indep
 3. **Approved Agency Skills & M-W-F Bulletins:** Clicking `Refresh` in Orbit Hub or Orbit Skills pulls SHA-256 verified approved skills from an agency Git repo or HTTPS mirror into isolated `orbit-agency-skills/` (zero `gcloud` or git on staff laptops).
 4. **Tier B Agency Hub Container:** In-place dry-run Cloud Run upgrades (`tier-b-agency-hub/deploy/upgrade-hub.sh`) with GCS durable state preservation and 1-line revision rollback.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precedence rules, sidecar contracts, and security invariants, and [docs/ROADMAP.md](docs/ROADMAP.md) for phased rollout waves.
-
----
-
-## Build & Verify Locally
-
-```bash
-node scripts/build-release.mjs
-node scripts/verify-gates.mjs
-node --test tier-b-agency-hub/test/hub.test.mjs
-```
-
-No Google Cloud authentication is required to build, verify all 12 automated release gates, or run the local loopback Hub tests.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precedence rules, sidecar contracts, and security invariants, [docs/ROADMAP.md](docs/ROADMAP.md) for phased rollout waves, and [CONTRIBUTING.md](CONTRIBUTING.md) if you are modifying or contributing to the kit.
 
 ## Official Documentation References
 
