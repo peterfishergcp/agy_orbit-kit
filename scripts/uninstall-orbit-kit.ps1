@@ -8,23 +8,38 @@
 [CmdletBinding()]
 param(
   [string]$ConfigDir = (Join-Path $HOME ".gemini\config"),
+  [switch]$AdminOnly,
   [switch]$PurgeMemoryData
 )
 
 $ErrorActionPreference = "Stop"
 $PluginsDir = Join-Path $ConfigDir "plugins"
-$Allowed = @(
-  "orbit-hub",
-  "orbit-onboarding",
-  "orbit-design",
-  "orbit-cloud",
-  "orbit-security",
-  "orbit-automations",
-  "orbit-pack-gov",
-  "orbit-pack-higher-ed",
-  "orbit-admin",
-  "orbit-agency-skills"
-)
+$SidecarPattern = if ($AdminOnly) { 'orbit-admin[\\/]+sidecars[\\/]+orbit-admin[\\/]+main\.mjs' } else { 'orbit-(hub|onboarding|design|admin)[\\/]+sidecars[\\/]+orbit-(hub|skills|preview|admin)[\\/]+main\.mjs' }
+try {
+  $procs = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue
+  foreach ($proc in $procs) {
+    if ($proc.CommandLine -and $proc.CommandLine -match $SidecarPattern) {
+      Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+  }
+} catch { }
+
+$Allowed = if ($AdminOnly) {
+  @("orbit-admin")
+} else {
+  @(
+    "orbit-hub",
+    "orbit-onboarding",
+    "orbit-design",
+    "orbit-cloud",
+    "orbit-security",
+    "orbit-automations",
+    "orbit-pack-gov",
+    "orbit-pack-higher-ed",
+    "orbit-admin",
+    "orbit-agency-skills"
+  )
+}
 
 $removed = 0
 foreach ($name in $Allowed) {

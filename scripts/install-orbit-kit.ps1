@@ -17,6 +17,7 @@ param(
   [string]$Profile = "",
   [string[]]$Packs = $null,
   [switch]$WithAdmin,
+  [switch]$Reinstall,
   [string]$ConfigPath = "",
   [string]$ConfigDir = (Join-Path $HOME ".gemini\config")
 )
@@ -118,7 +119,37 @@ function Fetch-OrbitArtifact([string]$Name, [string]$Dest) {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $ResolvedPlugins = [System.IO.Path]::GetFullPath($PluginsDir)
 
+function Stop-OrbitSidecars {
+  try {
+    $procs = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue
+    foreach ($proc in $procs) {
+      if ($proc.CommandLine -and $proc.CommandLine -match 'orbit-(hub|onboarding|design|admin)[\\/]+sidecars[\\/]+orbit-(hub|skills|preview|admin)[\\/]+main\.mjs') {
+        Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue
+      }
+    }
+  } catch { }
+}
+
+$PreservedDisabled = [System.Collections.Generic.List[string]]::new()
+
 try {
+  if ($Reinstall) {
+    Stop-OrbitSidecars
+    foreach ($name in $AllowedTop) {
+      $pdir = Join-Path $ResolvedPlugins $name
+      if (-not (Test-Path -LiteralPath $pdir)) { continue }
+      $item = Get-Item -LiteralPath $pdir -Force
+      if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+      if (-not (Test-Path -LiteralPath (Join-Path $pdir "plugin.json"))) { continue }
+      Get-ChildItem -LiteralPath $pdir -Filter "SKILL.md.disabled" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        $rel = $_.FullName.Substring($ResolvedPlugins.Length + 1) -replace '\.disabled$', ''
+        $PreservedDisabled.Add($rel)
+      }
+      Remove-Item -LiteralPath $pdir -Recurse -Force
+    }
+    Write-Host "Clean reinstall prepared (preserved $($PreservedDisabled.Count) disabled skill toggle(s))."
+  }
+
   foreach ($b in $Bundles) {
     $zipDest = Join-Path $StageDir $b
     $shaDest = Join-Path $StageDir ($b + ".sha256")
@@ -157,6 +188,17 @@ try {
     }
     Write-Host "Verified & extracted $b (sha256=$($actual.Substring(0,16))...)"
   }
+
+  if ($Reinstall -and $PreservedDisabled.Count -gt 0) {
+    foreach ($rel in $PreservedDisabled) {
+      $full = [System.IO.Path]::GetFullPath((Join-Path $ResolvedPlugins $rel))
+      if ($full.StartsWith($ResolvedPlugins + [System.IO.Path]::DirectorySeparatorChar) -and (Test-Path -LiteralPath $full)) {
+        Move-Item -LiteralPath $full -Destination ($full + ".disabled") -Force
+      }
+    }
+  }
+
+  Stop-OrbitSidecars
 
   if (-not [string]::IsNullOrWhiteSpace($ConfigPath)) {
     $raw = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
