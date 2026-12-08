@@ -19,26 +19,39 @@
 set -euo pipefail
 
 CONFIG_DIR="${HOME}/.gemini/config"
+ADMIN_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config-dir) CONFIG_DIR="${2:-}"; shift 2 ;;
-    -h|--help) echo "Usage: uninstall-orbit-kit.sh [--config-dir <dir>]"; exit 0 ;;
+    --admin-only) ADMIN_ONLY=1; shift ;;
+    -h|--help) echo "Usage: uninstall-orbit-kit.sh [--admin-only] [--config-dir <dir>]"; exit 0 ;;
     *) echo "ERROR: Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 PLUGINS_DIR="${CONFIG_DIR}/plugins"
-ALLOWED=(
-  orbit-hub
-  orbit-onboarding
-  orbit-design
-  orbit-cloud
-  orbit-security
-  orbit-automations
-  orbit-pack-gov
-  orbit-pack-higher-ed
-  orbit-admin
-)
+if [[ "$ADMIN_ONLY" -eq 1 ]]; then
+  ALLOWED=(orbit-admin)
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -TERM -f "${PLUGINS_DIR}/orbit-admin/sidecars/orbit-admin/main\\.mjs" 2>/dev/null || true
+  fi
+else
+  ALLOWED=(
+    orbit-hub
+    orbit-onboarding
+    orbit-design
+    orbit-cloud
+    orbit-security
+    orbit-automations
+    orbit-pack-gov
+    orbit-pack-higher-ed
+    orbit-admin
+    orbit-agency-skills
+  )
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -TERM -f "${PLUGINS_DIR}/orbit-(hub|onboarding|design|admin)/sidecars/orbit-(hub|skills|preview|admin)/main\\.mjs" 2>/dev/null || true
+  fi
+fi
 
 removed=0
 for name in "${ALLOWED[@]}"; do

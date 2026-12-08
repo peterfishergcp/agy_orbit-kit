@@ -39,25 +39,31 @@ Install Orbit Kit for Antigravity (Government Pack with the Municipal City start
 Install Orbit Kit for Antigravity (Full Profile with Gov, Higher-Ed, and Orbit Admin) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**Clean Uninstall** *(removes only `orbit-*` plugins; preserves personal skills and memory)*:
+**Reinstall & Restart Orbit Kit / Orbit Admin** *(cleanly refreshes all Orbit plugins and restarts Orbit Admin, Hub, Skills, and Preview sidecars while keeping personal skills, disabled toggles, and memory)*:
+```text
+Reinstall Orbit Kit for Antigravity (Full Profile) and restart Orbit Admin from GitHub repo peterfishergcp/agy_orbit-kit
+```
+
+**Clean Uninstall** *(removes only `orbit-*` plugins and stops Orbit sidecars; preserves personal skills, memory, and unrelated suites)*:
 ```text
 Uninstall Orbit Kit for Antigravity from GitHub repo peterfishergcp/agy_orbit-kit (keep my personal skills and memory)
 ```
 
-After installation completes, **Reload Window or restart Antigravity Desktop** to activate `Orbit Hub`, `Orbit Skills`, `Orbit Preview`, and optional `Orbit Admin`.
+After installing, reinstalling, or uninstalling, **Reload Window or restart Antigravity Desktop** if sidebar panels do not refresh automatically.
 
 <details>
 <summary>For Antigravity agents &amp; IT MDM teams (pinned release execution &amp; SHA-256 verification)</summary>
 
-- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.0.0` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles).
-- **Profile &amp; starter-config mapping:**
+- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.0.0` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles and automatically restarting running `orbit-*` sidecars including `Orbit Admin`).
+- **Profile, reinstall &amp; starter-config mapping:**
   - Government Pack -> `--profile gov` (`-Profile gov`)
   - Higher-Ed Pack -> `--profile higher-ed` (`-Profile higher-ed`)
   - Full Profile (Gov + Higher-Ed + Orbit Admin) -> `--profile full` (`-Profile full`)
+  - Reinstall &amp; restart sidecars (including `Orbit Admin`) -> append `--reinstall` (`-Reinstall`)
   - Starter Layer 3 configs in `layer3-configs/examples/` at tag `orbit-v1.0.0`: `state-dot.agency-config.json`, `state-university.agency-config.json`, `municipal-city.agency-config.json` (download to `$S/<file>` and pass `--config "$S/<file>"` or `-ConfigPath "$s\<file>"`).
-- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.0.0` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.0.0 <profile/config flags>`, and remove `$S`.
-- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.0.0` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.0.0 <profile/config flags>`, and remove `$s`.
-- **Uninstall:** Run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows).
+- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.0.0` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.0.0 <profile/reinstall/config flags>`, and remove `$S`.
+- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.0.0` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.0.0 <profile/reinstall/config flags>`, and remove `$s`.
+- **Uninstall:** Download and run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows) from tag `orbit-v1.0.0` (supports `--admin-only` / `-AdminOnly` to remove only `orbit-admin`).
 - **Private pre-release testing:** If the repo is private, fetch the script via `gh api "repos/peterfishergcp/agy_orbit-kit/contents/<path>?ref=orbit-v1.0.0" --jq '.content | @base64d'`; the installer authenticates bundle downloads automatically via `gh auth token` / `GITHUB_TOKEN`.
 - **Enterprise MDM deployment:** See `mdm-templates/` for Microsoft Intune, Windows GPO, and macOS Jamf Pro policies, plus `--base-url` for internal HTTPS mirrors.
 
