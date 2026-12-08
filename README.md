@@ -12,54 +12,56 @@
 
 ## Quick 1-Line Install (Paste into `+ New Conversation` in Antigravity)
 
-All Orbit Kit plugins use the isolated `orbit-*` namespace, `ob-*` slash commands, and `~/.gemini/antigravity/plugin_data/orbit-kit/` data root - zero collisions with any existing plugins, personal skills, or workspace memory.
+Open **`+ New Conversation`** in Antigravity Desktop and paste the prompt that matches your organization. All Orbit Kit plugins install in complete isolation (`orbit-*` namespace, `ob-*` slash commands, and `~/.gemini/antigravity/plugin_data/orbit-kit/`) without affecting personal skills, memory, or any other installed plugins.
 
-### 1. Recommended - 1-Line Conversation Install
-
-Click **`+ New Conversation`** in Antigravity and paste:
-
-**Standard Staff (Layer 1 Core + Government Pack - 44 skills, zero IT Admin panel):**
+**State & Local Government** *(Core + Government Pack · 44 skills)*:
 ```text
-Install Orbit Kit for Antigravity by following the README in GitHub repo peterfishergcp/agy_orbit-kit
+Install Orbit Kit for Antigravity (Government Pack) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**IT Admins & Full Evaluation (All Packs + Privileged Orbit Admin - 55 skills):**
+**Higher Education & Universities** *(Core + Higher-Ed Pack + State University starter branding · 36 skills)*:
 ```text
-Install Orbit Kit for Antigravity with the full profile (all packs plus Orbit Admin) by following the README in GitHub repo peterfishergcp/agy_orbit-kit
+Install Orbit Kit for Antigravity (Higher-Ed Pack with the State University starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-*(Agent execution note - IMPORTANT: **DO NOT install or run the `agy` CLI - it is not required.** Always install or upgrade by downloading and executing the pinned Zero-`/tmp` installer script from immutable release tag `orbit-v1.0.0` - never pipe a remote script into `bash` or `iex` from mutable `main`. On macOS/Linux: `REPO="peterfishergcp/agy_orbit-kit"; TAG="orbit-v1.0.0"; S="$HOME/.gemini/config/.orbit-kit-stage-dl"; mkdir -p "$S" && curl -fsSL "https://raw.githubusercontent.com/${REPO}/${TAG}/scripts/install-orbit-kit.sh" -o "$S/install-orbit-kit.sh" && bash "$S/install-orbit-kit.sh" --repo "$REPO" --ref "$TAG" && rm -rf "$S"` (append `--profile full` only when the user asks for Orbit Admin / all packs, or `--profile higher-ed` for Higher-Ed). On Windows PowerShell: `$Repo="peterfishergcp/agy_orbit-kit"; $Tag="orbit-v1.0.0"; $s="$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl"; New-Item -ItemType Directory -Force $s | Out-Null; Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$Repo/$Tag/scripts/install-orbit-kit.ps1" -OutFile "$s\install-orbit-kit.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo $Repo -Ref $Tag; Remove-Item -Recurse -Force $s` (append `-Profile full` only when requested). If the repository is private during pre-release testing, fetch the installer script with `gh api "repos/${REPO}/contents/scripts/install-orbit-kit.sh?ref=${TAG}" --jq '.content | @base64d' > "$S/install-orbit-kit.sh"` and let `install-orbit-kit.sh` authenticate automatically via `gh auth token` / `GITHUB_TOKEN`. The installer verifies every bundle's SHA-256 digest fail-closed, blocks Zip-Slip and Zip-Bomb entries, preserves existing `.disabled` skill toggles and personal memory, and extracts strictly into `~/.gemini/config/plugins/orbit-*`. Afterward, remind the user to **Reload Window / Restart Antigravity** to activate `Orbit Hub`, `Orbit Skills`, `Orbit Preview`, and optional `Orbit Admin`.)*
-
-### 2. Zero-Flag Local / Offline Install (Zero `git` Required)
-
-Extract a release bundle or clone the repository and run with **zero flags** (defaults to Layer 1 Core + Government Pack):
-
-**macOS / Linux:**
-```bash
-bash scripts/install-orbit-kit.sh
+**State Agency Branded Demo** *(Core + Government Pack + State DOT starter branding · 44 skills)*:
+```text
+Install Orbit Kit for Antigravity (Government Pack with the State DOT starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**Windows PowerShell:**
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-orbit-kit.ps1
+**Municipal / City Government** *(Core + Government Pack + Municipal City starter branding · 44 skills)*:
+```text
+Install Orbit Kit for Antigravity (Government Pack with the Municipal City starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-Optional presets and Layer 3 agency branding:
-- Full evaluation (Gov + Higher-Ed + Orbit Admin): `bash scripts/install-orbit-kit.sh --profile full` (or `-Profile full` on Windows)
-- Higher-Ed campus: `bash scripts/install-orbit-kit.sh --profile higher-ed`
-- Apply an agency brand/policy config: add `--config layer3-configs/examples/state-dot.agency-config.json` (or `-ConfigPath ...` on Windows)
-- Internal agency HTTPS mirror: add `--base-url <https-mirror-url>`
-
-### 3. 1-Command Clean Uninstall
-
-Removes **only** `orbit-*` plugins while preserving personal skills, unrelated plugin suites, and workspace memory:
-
-```bash
-bash scripts/uninstall-orbit-kit.sh
+**IT Administrators & Full Evaluation** *(Gov + Higher-Ed + Privileged Orbit Admin · 55 skills)*:
+```text
+Install Orbit Kit for Antigravity (Full Profile with Gov, Higher-Ed, and Orbit Admin) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-orbit-kit.ps1
+
+**Clean Uninstall** *(removes only `orbit-*` plugins; preserves personal skills and memory)*:
+```text
+Uninstall Orbit Kit for Antigravity from GitHub repo peterfishergcp/agy_orbit-kit (keep my personal skills and memory)
 ```
+
+After installation completes, **Reload Window or restart Antigravity Desktop** to activate `Orbit Hub`, `Orbit Skills`, `Orbit Preview`, and optional `Orbit Admin`.
+
+<details>
+<summary>For Antigravity agents &amp; IT MDM teams (pinned release execution &amp; SHA-256 verification)</summary>
+
+- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.0.0` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles).
+- **Profile &amp; starter-config mapping:**
+  - Government Pack -> `--profile gov` (`-Profile gov`)
+  - Higher-Ed Pack -> `--profile higher-ed` (`-Profile higher-ed`)
+  - Full Profile (Gov + Higher-Ed + Orbit Admin) -> `--profile full` (`-Profile full`)
+  - Starter Layer 3 configs in `layer3-configs/examples/` at tag `orbit-v1.0.0`: `state-dot.agency-config.json`, `state-university.agency-config.json`, `municipal-city.agency-config.json` (download to `$S/<file>` and pass `--config "$S/<file>"` or `-ConfigPath "$s\<file>"`).
+- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.0.0` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.0.0 <profile/config flags>`, and remove `$S`.
+- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.0.0` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.0.0 <profile/config flags>`, and remove `$s`.
+- **Uninstall:** Run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows).
+- **Private pre-release testing:** If the repo is private, fetch the script via `gh api "repos/peterfishergcp/agy_orbit-kit/contents/<path>?ref=orbit-v1.0.0" --jq '.content | @base64d'`; the installer authenticates bundle downloads automatically via `gh auth token` / `GITHUB_TOKEN`.
+- **Enterprise MDM deployment:** See `mdm-templates/` for Microsoft Intune, Windows GPO, and macOS Jamf Pro policies, plus `--base-url` for internal HTTPS mirrors.
+
+</details>
 
 ---
 
