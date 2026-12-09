@@ -134,10 +134,10 @@ fi
 
 ACTIVE_SSH="$(ss -Htn state established '( sport = :22 )' 2>/dev/null | wc -l | tr -d ' ')"
 ACTIVE_USERS="$(who 2>/dev/null | wc -l | tr -d ' ')"
-ACTIVE_AGY="$(pgrep -fc 'antigravity-server|language_server|vscode-server' 2>/dev/null || true)"
-ACTIVE_AGY="${ACTIVE_AGY:-0}"
 
-if [ "$ACTIVE_SSH" -gt 0 ] || [ "$ACTIVE_USERS" -gt 0 ] || [ "$ACTIVE_AGY" -gt 0 ]; then
+# Key strictly on live SSH TCP tunnels and interactive login shells so idle lingering
+# background language_server daemons cannot block automatic $0/hr parking after disconnect.
+if [ "$ACTIVE_SSH" -gt 0 ] || [ "$ACTIVE_USERS" -gt 0 ]; then
   echo "$NOW" > "$STATE_FILE"
   exit 0
 fi
@@ -152,9 +152,11 @@ IDLE_SEC=$((NOW - LAST_ACTIVE))
 THRESHOLD_SEC=$((IDLE_MIN * 60))
 
 if [ "$IDLE_SEC" -ge "$THRESHOLD_SEC" ]; then
-  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [orbit-idle-watchdog] Idle for ${IDLE_SEC}s (threshold ${THRESHOLD_SEC}s); powering off to park compute at \$0/hr." >> "$LOG_FILE"
-  logger -t orbit-idle-watchdog "Idle threshold (${IDLE_MIN}m) reached; powering off sandbox VM."
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [orbit-idle-watchdog] Idle for ${IDLE_SEC}s (threshold ${THRESHOLD_SEC}s, ssh=0, users=0); powering off to park compute at \$0/hr." >> "$LOG_FILE"
+  logger -t orbit-idle-watchdog "Idle threshold (${IDLE_MIN}m) reached with zero active SSH tunnels; powering off sandbox VM."
   systemctl poweroff
+elif [ "$IDLE_SEC" -ge 300 ] && [ "$((IDLE_SEC % 900))" -lt 300 ]; then
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [orbit-idle-watchdog] Idle countdown ${IDLE_SEC}s/${THRESHOLD_SEC}s (ssh=0, users=0)." >> "$LOG_FILE"
 fi
 EOF
 chmod 0755 /usr/local/sbin/orbit-idle-watchdog.sh

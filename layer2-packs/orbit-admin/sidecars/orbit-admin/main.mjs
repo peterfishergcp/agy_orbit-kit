@@ -13,7 +13,9 @@ import {
 import {
   callHubApi,
   clearHubTokenCache,
+  controlSandboxInstance,
   fetchLiveProjectDashboards,
+  fetchSandboxFleet,
   getActiveOperatorAccount,
   getHubConnectionInfo,
 } from './hub_client.mjs';
@@ -481,6 +483,45 @@ app.api('/api/project/dashboards', async (data) => {
   const daysNum = Number(data && data.days);
   const windowDays = [7, 30, 90].includes(daysNum) ? daysNum : 30;
   return fetchLiveProjectDashboards(rawProj, windowDays);
+}, 'POST');
+
+app.api('/api/sandboxes/fleet', async (data) => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  const rawProj = String((data && data.projectId) || resolveActiveProjectId(agency) || '').trim();
+  if (!PROJECT_ID_RE.test(rawProj)) {
+    return jsonError(400, 'Valid GCP projectId is required');
+  }
+  const hrsNum = Number(data && data.windowHours);
+  const windowHours = [24, 168, 720].includes(hrsNum) ? hrsNum : 24;
+  return fetchSandboxFleet(rawProj, windowHours);
+}, 'POST');
+
+app.api('/api/sandboxes/control', async (data) => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  const rawProj = String((data && data.projectId) || resolveActiveProjectId(agency) || '').trim();
+  const zone = String((data && data.zone) || '').trim();
+  const instanceName = String((data && data.instanceName) || '').trim();
+  const action = String((data && data.action) || '').trim().toLowerCase();
+  const confirmed = Boolean(data && data.confirmed === true);
+
+  if (!confirmed) {
+    return jsonError(400, 'Explicit 2-step confirmation (confirmed: true) is required before controlling a sandbox VM.');
+  }
+  const res = await controlSandboxInstance({ projectId: rawProj, zone, instanceName, action });
+  if (!res.ok) {
+    return jsonError(res.status || 502, res.error || 'Sandbox control request failed');
+  }
+  const operator = await getActiveOperatorAccount();
+  const rollbackAction = action === 'stop' ? 'start' : 'stop';
+  appendLocalAuditEntry([
+    `## ${new Date().toISOString()}`,
+    `- **Operator Account:** \`${operator}\``,
+    `- **Action:** Wave 4 Cloud Sandbox ${action.toUpperCase()} via Orbit Admin Sandbox Fleet`,
+    `- **Target VM:** \`${instanceName}\` (\`${rawProj}\` / \`${zone}\`)`,
+    `- **Operation:** \`${res.operationName || 'accepted'}\` (status=\`${res.operationStatus || 'RUNNING'}\`)`,
+    `- **Rollback Command:** \`gcloud compute instances ${rollbackAction} ${instanceName} --project=${rawProj} --zone=${zone} --quiet\``,
+  ]);
+  return { ok: true, result: res, auditLog: readAuditLog() };
 }, 'POST');
 
 await app.run();

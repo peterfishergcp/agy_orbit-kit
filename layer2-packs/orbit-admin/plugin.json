@@ -1,8 +1,8 @@
 {
   "name": "orbit-admin",
   "displayName": "Orbit Admin Center",
-  "version": "1.0.1",
-  "description": "Privileged Layer 2 IT Admin plugin and sidecar: project switcher, 8 dry-run-first playbooks, 5 dashboard sub-tabs, 6-control security drift matrix, floor-first tokenomics estimator, Tier B Hub deployment guide, and Layer 3 agency-config.json editor.",
+  "version": "1.1.0",
+  "description": "Privileged Layer 2 IT Admin plugin and sidecar: project switcher, 9 dry-run-first playbooks, 5 live telemetry dashboards, Wave 4 Sandbox Fleet visibility & gated Wake/Park controls, 6-control security drift matrix, floor-first tokenomics estimator, Tier B Hub control plane, and Layer 3 agency-config.json editor.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
