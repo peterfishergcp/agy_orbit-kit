@@ -3,7 +3,7 @@
   Zero-%TEMP% SHA-256-verified 1-command Windows installer for Orbit Kit for Antigravity (orbit-*).
 .DESCRIPTION
   Zero-flag default auto-detects local dist/ bundles when run from a checkout/unzip, or downloads
-  pinned release tag orbit-v1.1.1 from GitHub (or -BaseUrl for an internal agency HTTPS mirror).
+  pinned release tag orbit-v1.1.2 from GitHub (or -BaseUrl for an internal agency HTTPS mirror).
   Installs Layer 1 Core + Gov Pack by default; pass -WithAdmin or -Profile full for IT Admin workstations.
   Validates SHA-256 checksums, blocks Zip-Slip and Zip-Bomb entries, and preserves personal skills and toggles.
 #>
@@ -12,7 +12,7 @@ param(
   [string]$LocalDir = "",
   [string]$Repo = "",
   [string]$BaseUrl = "",
-  [string]$Ref = "orbit-v1.1.1",
+  [string]$Ref = "orbit-v1.1.2",
   [ValidateSet("", "core", "gov", "higher-ed", "all-packs", "full")]
   [string]$Profile = "",
   [string[]]$Packs = $null,

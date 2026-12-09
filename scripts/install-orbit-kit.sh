@@ -24,7 +24,7 @@ DEFAULT_REPO="peterfishergcp/agy_orbit-kit"
 LOCAL_DIR=""
 REPO=""
 BASE_URL=""
-REF="orbit-v1.1.1"
+REF="orbit-v1.1.2"
 PROFILE=""
 PACKS=""
 PACKS_SET=0
@@ -56,7 +56,7 @@ Usage:
                          [--packs gov,higher-ed] [--with-admin] [--reinstall]
                          [--config <agency-config.json>]
                          [--local-dir <path-to-repo> | --repo <owner/repo> | --base-url <https-url>]
-                         [--ref orbit-v1.1.1] [--config-dir <dir>]
+                         [--ref orbit-v1.1.2] [--config-dir <dir>]
 USAGE
       exit 0
       ;;

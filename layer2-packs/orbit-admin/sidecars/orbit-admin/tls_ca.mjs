@@ -81,7 +81,7 @@ export function httpsGetBuffer(urlStr, { allowedHosts = null, maxBytes = 5 * 102
         agent: tlsAgent,
         timeout: timeoutMs,
         headers: {
-          'User-Agent': 'Antigravity-Public-Sector-Kit/1.1.1',
+          'User-Agent': 'Antigravity-Public-Sector-Kit/1.1.2',
           Accept: 'application/json, */*',
           ...headers,
         },
