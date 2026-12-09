@@ -5,7 +5,7 @@ description: >-
 metadata:
   display_description: Rewrites population-level public notices and advisories into compliant plain language with zero fact invention and full entity fidelity.
   display_name: "Plain Language Notice Generator"
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # Plain Language Notice Generator

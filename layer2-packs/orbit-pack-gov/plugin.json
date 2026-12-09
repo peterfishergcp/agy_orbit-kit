@@ -1,7 +1,7 @@
 {
   "name": "orbit-pack-gov",
   "displayName": "Orbit Pack - Government Services",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Optional Layer 2 vertical pack for state and local agencies: FOIA discovery/redaction, document intake, 2 CFR Part 200 expense auditing, legal/procurement review, policy audits, plain-language notices, and RFP scoring.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",

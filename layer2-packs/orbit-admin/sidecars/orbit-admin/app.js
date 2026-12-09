@@ -20,7 +20,7 @@
   const UI = window.OrbitUI;
   const { el, svgEl } = UI;
   const PROJECT_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
-  const VALID_TABS = new Set(['admin', 'playbooks', 'dashboards', 'security', 'tokenomics', 'approvals', 'configurations', 'permissions']);
+  const VALID_TABS = new Set(['admin', 'playbooks', 'dashboards', 'sandboxes', 'security', 'tokenomics', 'approvals', 'configurations', 'permissions']);
   const MODEL_COLORS = ['#1a73e8', '#d5a245', '#c1452c', '#10b981', '#8b5cf6', '#64748b'];
   const DASH_SUBTABS = [
     { id: 'adoption', label: 'Adoption & Rollout' },
@@ -108,6 +108,13 @@
   let telemetryState = { loading: false, error: '', data: null, key: '' };
   let projectDashState = { loading: false, error: '', data: null, key: '' };
   let datastoreFilter = '';
+
+  // Wave 4 Sandbox Fleet state
+  let sandboxWindowHours = 24;
+  let sandboxFleetState = { loading: false, error: '', data: null, key: '' };
+  let sandboxPendingAction = null;
+  let sandboxActionBusy = false;
+  let sandboxAuditFilter = 'all';
 
   const viewRoot = document.getElementById('view-root');
   const projectSelect = document.getElementById('project-select');
@@ -240,6 +247,70 @@
     refreshProjectDashboards(proj, days, force);
   }
 
+  async function refreshSandboxFleet(proj, hours, force) {
+    const targetProj = String(proj || activeProject || '').trim();
+    const targetHours = [24, 168, 720].includes(Number(hours)) ? Number(hours) : 24;
+    const reqKey = targetProj + '|' + targetHours;
+    if (!PROJECT_RE.test(targetProj)) return;
+    if (!force && sandboxFleetState.key === reqKey && sandboxFleetState.data) return;
+
+    sandboxFleetState = {
+      loading: true,
+      error: '',
+      data: sandboxFleetState.key === reqKey ? sandboxFleetState.data : null,
+      key: reqKey,
+    };
+    render();
+    try {
+      const res = await UI.apiPost('/api/sandboxes/fleet', { projectId: targetProj, windowHours: targetHours });
+      if (res && res.ok && res.summary) {
+        sandboxFleetState = { loading: false, error: '', data: res, key: reqKey };
+      } else {
+        sandboxFleetState = {
+          loading: false,
+          error: (res && res.error) || 'Unable to query Wave 4 Cloud Sandboxes.',
+          data: null,
+          key: reqKey,
+        };
+      }
+    } catch {
+      sandboxFleetState = { loading: false, error: 'Unable to reach /api/sandboxes/fleet.', data: null, key: reqKey };
+    }
+    render();
+  }
+
+  async function executeSandboxControl(pending) {
+    if (!pending || sandboxActionBusy) return;
+    sandboxActionBusy = true;
+    render();
+    try {
+      const res = await UI.apiPost('/api/sandboxes/control', {
+        projectId: pending.projectId,
+        zone: pending.zone,
+        instanceName: pending.instanceName,
+        action: pending.action,
+        confirmed: true,
+      });
+      if (res && res.ok) {
+        if (typeof res.auditLog === 'string' && state) state.auditLog = res.auditLog;
+        sandboxPendingAction = null;
+        UI.showToast(
+          (pending.action === 'stop' ? 'Parking ' : 'Waking ') +
+            pending.instanceName +
+            ' (logged to admin_audit_log.md).'
+        );
+        setTimeout(() => refreshSandboxFleet(pending.projectId, sandboxWindowHours, true), 2500);
+      } else {
+        UI.showToast((res && res.error) || 'Sandbox control request failed.');
+      }
+    } catch {
+      UI.showToast('Unable to reach /api/sandboxes/control.');
+    } finally {
+      sandboxActionBusy = false;
+      render();
+    }
+  }
+
   function syncProjectDropdown() {
     const gcp = (state.agency && state.agency.config && state.agency.config.gcp) || {};
     const merged = new Set();
@@ -294,7 +365,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.0.1');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.1.0');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -409,6 +480,17 @@
               activeTab = 'dashboards';
               render();
               if (activeProject) refreshAllDashboards(activeProject, telemetryWindowDays, false);
+            },
+          }),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            'data-cta': 'goto-sandboxes',
+            text: 'Sandbox Fleet',
+            onClick: () => {
+              activeTab = 'sandboxes';
+              render();
+              if (activeProject) refreshSandboxFleet(activeProject, sandboxWindowHours, false);
             },
           }),
           el('button', {
@@ -1353,6 +1435,508 @@
     viewRoot.replaceChildren(...nodes);
   }
 
+  function buildMetricBar(label, pctVal) {
+    const hasVal = pctVal !== null && pctVal !== undefined && Number.isFinite(Number(pctVal));
+    const pct = hasVal ? Math.max(0, Math.min(100, Number(pctVal))) : 0;
+    const fillCls = pct >= 85 ? 'sb-bar-fill sb-bar-fill-crit' : pct >= 70 ? 'sb-bar-fill sb-bar-fill-warn' : 'sb-bar-fill';
+    return el('div', { className: 'sb-bar-row' }, [
+      el('span', { className: 'sb-bar-lbl', text: label }),
+      el('div', { className: 'sb-bar-track' }, [
+        el('div', { className: fillCls, style: { width: (hasVal ? pct : 0) + '%' } }),
+      ]),
+      el('span', { className: 'sb-bar-val', text: hasVal ? pct.toFixed(0) + '%' : '--' }),
+    ]);
+  }
+
+  function renderSandboxFleet() {
+    const gcp = (state.agency && state.agency.config && state.agency.config.gcp) || {};
+    const region = gcp.region || 'us-east4';
+    const zone = region + '-a';
+    const projId = activeProject || 'YOUR_PROJECT_ID';
+    const fleet = sandboxFleetState.data;
+    const sum = (fleet && fleet.summary) || {};
+    const instances = (fleet && Array.isArray(fleet.instances) ? fleet.instances : []);
+    const schedules = (fleet && Array.isArray(fleet.schedules) ? fleet.schedules : []);
+    const iapSessions = (fleet && Array.isArray(fleet.iapSessions) ? fleet.iapSessions : []);
+    const auditEvents = (fleet && Array.isArray(fleet.auditEvents) ? fleet.auditEvents : []);
+    const natDests = (fleet && Array.isArray(fleet.natTopDestinations) ? fleet.natTopDestinations : []);
+    const checkedLabel = fleet && fleet.checkedAt ? String(fleet.checkedAt).replace('T', ' ').slice(0, 19) + ' UTC' : '';
+
+    const nodes = [];
+
+    // 1. Header & Controls Bar
+    const winBtns = [
+      { hrs: 24, label: '24h' },
+      { hrs: 168, label: '7d' },
+      { hrs: 720, label: '30d' },
+    ].map((w) =>
+      el('button', {
+        type: 'button',
+        className: 'btn' + (sandboxWindowHours === w.hrs ? ' btn-primary' : ''),
+        'data-cta': 'sandbox-window-' + w.hrs,
+        text: w.label,
+        onClick: () => {
+          sandboxWindowHours = w.hrs;
+          if (activeProject) refreshSandboxFleet(activeProject, sandboxWindowHours, true);
+          else render();
+        },
+      })
+    );
+
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row' }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'Wave 4 Cloud Sandbox Fleet · ' + (activeProject || 'Select Project') }),
+            el('p', {
+              className: 'muted',
+              text: 'Live zero-trust posture, Ops Agent host health, IAP/OS Login sessions, auditd telemetry, NAT egress, and gated Wake/Park controls.',
+            }),
+          ]),
+          el('div', { className: 'header-actions' }, [
+            ...winBtns,
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              'data-cta': 'refresh-sandbox-fleet',
+              text: sandboxFleetState.loading ? 'Scanning...' : 'Refresh Fleet',
+              onClick: () => {
+                if (!activeProject) {
+                  UI.showToast('Select or configure a GCP project first.');
+                  return;
+                }
+                refreshSandboxFleet(activeProject, sandboxWindowHours, true);
+              },
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-cta',
+              'data-cta': 'deploy-sandbox-dryrun',
+              text: 'Deploy Sandbox (Dry-Run) \u2192',
+              onClick: () =>
+                UI.dispatchPrompt(
+                  'Run wave4-cloud-sandbox/deploy/deploy-sandbox.sh in dry-run mode for project ' +
+                    projId +
+                    ' (region ' +
+                    region +
+                    ', zone ' +
+                    zone +
+                    ', --stop-schedule "0 19 * * *") and show the exact plan and rollback commands before applying.',
+                  'Wave 4 Sandbox Dry-Run'
+                ),
+            }),
+          ]),
+        ]),
+        fleet && checkedLabel
+          ? el('div', { className: 'hub-status-meta', style: { marginTop: '8px' } }, [
+              el('span', { className: 'pill pill-ok', text: 'LIVE GCP REST · ' + checkedLabel }),
+              el('span', { text: 'Filter: labels.wave=wave4-cloud-sandbox · Window: Last ' + sandboxWindowHours + 'h' }),
+            ])
+          : null,
+        sandboxFleetState.error
+          ? el('div', { className: 'hub-notice hub-notice-err', text: sandboxFleetState.error })
+          : null,
+        fleet && Array.isArray(fleet.warnings) && fleet.warnings.length > 0
+          ? el('div', { className: 'hub-notice', text: 'Partial telemetry notes: ' + fleet.warnings.join(' · ') })
+          : null,
+      ])
+    );
+
+    // 2. Inline 2-Step Confirmation Bar (Zero native confirm/alert)
+    if (sandboxPendingAction) {
+      const pa = sandboxPendingAction;
+      const isStop = pa.action === 'stop';
+      const verb = isStop ? 'Park ($0/hr compute)' : 'Wake (Start VM)';
+      const rollback = 'gcloud compute instances ' + (isStop ? 'start' : 'stop') + ' ' + pa.instanceName + ' --project=' + pa.projectId + ' --zone=' + pa.zone + ' --quiet';
+      nodes.push(
+        el('div', { className: 'sb-confirm-bar' }, [
+          el('div', null, [
+            el('div', {
+              style: { fontWeight: '700', fontSize: '12.5px' },
+              text: 'Confirm Sandbox Action: ' + verb + ' -> ' + pa.instanceName + ' (' + pa.zone + ')',
+            }),
+            el('div', {
+              className: 'muted',
+              style: { marginTop: '2px' },
+              text: 'Verified label wave=wave4-cloud-sandbox. Logged automatically to admin_audit_log.md. Rollback: ' + rollback,
+            }),
+          ]),
+          el('div', { className: 'header-actions' }, [
+            el('button', {
+              type: 'button',
+              className: isStop ? 'btn btn-danger' : 'btn btn-cta',
+              'data-cta': 'confirm-sandbox-action',
+              disabled: sandboxActionBusy,
+              text: sandboxActionBusy ? 'Executing...' : isStop ? 'Confirm Park Now' : 'Confirm Wake Now',
+              onClick: () => executeSandboxControl(pa),
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              'data-cta': 'cancel-sandbox-action',
+              disabled: sandboxActionBusy,
+              text: 'Cancel',
+              onClick: () => {
+                sandboxPendingAction = null;
+                render();
+              },
+            }),
+          ]),
+        ])
+      );
+    }
+
+    // 3. Loading / Unloaded State
+    if (sandboxFleetState.loading && !fleet) {
+      nodes.push(
+        el('div', { className: 'card' }, [
+          el('p', {
+            className: 'muted',
+            text: 'Querying Compute Engine instances, Resource Policies, Cloud Monitoring hostmetrics, IAP logs, auditd streams, and Cloud NAT flows for ' + projId + '...',
+          }),
+        ])
+      );
+      viewRoot.replaceChildren(...nodes);
+      return;
+    }
+
+    if (!fleet) {
+      nodes.push(
+        el('div', { className: 'card' }, [
+          el('h3', { className: 'card-title', text: 'Ready to Inspect Wave 4 Cloud Sandboxes' }),
+          el('p', {
+            className: 'muted',
+            text: activeProject
+              ? 'Click Refresh Fleet to query live Wave 4 sandboxes in ' + activeProject + ' using your active workstation gcloud / ADC session.'
+              : 'Select an allowed GCP project in the header dropdown (or configure one in Configurations -> Step 2) to view live sandboxes.',
+          }),
+        ])
+      );
+      viewRoot.replaceChildren(...nodes);
+      return;
+    }
+
+    // 4. Fleet KPI Strip
+    const totalSb = Number(sum.totalSandboxes || 0);
+    const runSb = Number(sum.runningCount || 0);
+    const parkSb = Number(sum.parkedCount || 0);
+    const passSb = Number(sum.posturePassedCount || 0);
+    const integFail = Number(sum.integrityFailCount || 0);
+    const tamperAlerts = Number(sum.tamperAlertCount || 0);
+
+    nodes.push(
+      el('div', { className: 'tele-kpi-grid' }, [
+        el('div', { className: 'tele-kpi-card' }, [
+          el('div', { className: 'tele-kpi-label', text: 'Wave 4 Sandboxes' }),
+          el('div', { className: 'tele-kpi-val', text: runSb + ' Running · ' + parkSb + ' Parked' }),
+          el('div', {
+            className: 'tele-kpi-sub',
+            text:
+              totalSb === 0
+                ? 'No wave4-cloud-sandbox VMs deployed yet'
+                : 'Burn: $' + Number(sum.currentBurnHourlyUsd || 0).toFixed(2) + '/hr · Est. $' + fmtExact(sum.monthlySavingsEstUsd || 0) + '/mo saved via parking',
+          }),
+        ]),
+        el('div', { className: 'tele-kpi-card ' + (passSb === totalSb && integFail === 0 ? 'tele-kpi-green' : 'tele-kpi-rust') }, [
+          el('div', { className: 'tele-kpi-label', text: 'Zero-Trust Posture' }),
+          el('div', { className: 'tele-kpi-val', text: passSb + '/' + totalSb + ' Compliant' }),
+          el('div', {
+            className: 'tele-kpi-sub',
+            text:
+              integFail > 0
+                ? integFail + ' Shielded VM boot integrity failure(s)!'
+                : (sum.integrityPassCount || 0) + ' Shielded boot PASS · ' + (sum.scheduledCount || 0) + ' auto-stop schedule(s)',
+          }),
+        ]),
+        el('div', { className: 'tele-kpi-card tele-kpi-gold' }, [
+          el('div', { className: 'tele-kpi-label', text: 'IAP & SSH Access (' + sandboxWindowHours + 'h)' }),
+          el('div', { className: 'tele-kpi-val', text: fmtExact(sum.iapEventsCount || 0) + ' Events' }),
+          el('div', { className: 'tele-kpi-sub', text: fmtExact(sum.uniqueIapPrincipals || 0) + ' unique OS Login / IAP principal(s)' }),
+        ]),
+        el('div', { className: 'tele-kpi-card ' + (tamperAlerts > 0 ? 'tele-kpi-rust' : '') }, [
+          el('div', { className: 'tele-kpi-label', text: 'Audit & NAT Egress (' + sandboxWindowHours + 'h)' }),
+          el('div', { className: 'tele-kpi-val', text: fmtExact(sum.auditEventsCount || 0) + ' Host Logs' }),
+          el('div', {
+            className: 'tele-kpi-sub',
+            text: tamperAlerts + ' identity-file tamper alert(s) · ' + fmtExact(sum.natDestinationsCount || 0) + ' NAT dest(s)',
+          }),
+        ]),
+      ])
+    );
+
+    // 5. Sandbox Inventory & Compliance Table
+    const instRows = instances.map((vm) => {
+      const isRunning = vm.status === 'RUNNING';
+      const p = vm.posture || {};
+      const m = vm.metrics || {};
+      const badges = [
+        el('span', { className: p.noPublicIp ? 'pill pill-ok' : 'pill pill-err', text: p.noPublicIp ? 'No Public IP' : 'PUBLIC IP' }),
+        el('span', { className: p.shieldedVm ? 'pill pill-ok' : 'pill pill-err', text: p.shieldedVm ? 'Shielded VM' : 'Unshielded' }),
+        el('span', { className: p.osLogin ? 'pill pill-ok' : 'pill pill-err', text: p.osLogin ? 'OS Login' : 'No OS Login' }),
+        el('span', { className: p.dedicatedSa ? 'pill pill-ok' : 'pill pill-err', text: p.dedicatedSa ? 'Least-Priv SA' : 'Default SA' }),
+      ];
+      if (p.cmek) badges.push(el('span', { className: 'pill pill-ok', text: 'CMEK' }));
+      if (p.confidentialCompute) badges.push(el('span', { className: 'pill pill-ok', text: 'AMD SEV' }));
+      if (p.hasSchedule) {
+        const sc = vm.schedules[0];
+        badges.push(
+          el('span', {
+            className: 'pill pill-gold',
+            title: sc && sc.vmStopSchedule ? 'Stop CRON: ' + sc.vmStopSchedule + ' (' + sc.timeZone + ')' : 'Attached Instance Schedule',
+            text: 'Auto-Stop Sched',
+          })
+        );
+      }
+
+      const healthEl = el('div', { className: 'sb-metric-stack' }, [
+        buildMetricBar('CPU', m.cpuPct),
+        buildMetricBar('MEM', m.memPct),
+        buildMetricBar('DSK', m.diskPct),
+      ]);
+
+      const actionBtn = isRunning
+        ? el('button', {
+            type: 'button',
+            className: 'btn btn-danger',
+            'data-cta': 'park-sandbox-' + vm.name,
+            text: 'Park ($0/hr)',
+            onClick: () => {
+              sandboxPendingAction = { projectId: fleet.projectId, zone: vm.zone, instanceName: vm.name, action: 'stop' };
+              render();
+            },
+          })
+        : el('button', {
+            type: 'button',
+            className: 'btn btn-primary',
+            'data-cta': 'wake-sandbox-' + vm.name,
+            text: 'Wake VM',
+            onClick: () => {
+              sandboxPendingAction = { projectId: fleet.projectId, zone: vm.zone, instanceName: vm.name, action: 'start' };
+              render();
+            },
+          });
+
+      return el('tr', null, [
+        el('td', null, [
+          el('div', { style: { fontWeight: '600' }, text: vm.name }),
+          el('div', { className: 'muted', text: vm.zone + ' · ' + vm.machineType + ' · idle ' + vm.idleMinutes + 'm' }),
+        ]),
+        el('td', null, [
+          el('span', { className: isRunning ? 'pill pill-ok' : 'pill pill-soft', text: isRunning ? 'RUNNING' : vm.status + ' · $0/hr' }),
+          el('div', { className: 'muted', style: { marginTop: '3px' }, text: 'IP: ' + vm.privateIp }),
+        ]),
+        el('td', null, [el('div', { className: 'sb-badge-row' }, badges)]),
+        el('td', null, [healthEl]),
+        el('td', null, [actionBtn]),
+      ]);
+    });
+
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row' }, [
+          el('h3', { className: 'card-title', text: 'Sandbox Fleet Inventory & Compliance Posture (' + instances.length + ')' }),
+          el('span', { className: 'muted', text: 'Ops Agent metrics show last recorded sample within 24h' }),
+        ]),
+        instRows.length > 0
+          ? el('div', { className: 'sb-table-wrap' }, [
+              el('table', { className: 'data-table' }, [
+                el('thead', null, [
+                  el('tr', null, [
+                    el('th', { text: 'Sandbox / Spec' }),
+                    el('th', { text: 'State & Private IP' }),
+                    el('th', { text: 'Zero-Trust Controls' }),
+                    el('th', { text: 'Host Health (24h)' }),
+                    el('th', { text: 'Gated Control' }),
+                  ]),
+                ]),
+                el('tbody', null, instRows),
+              ]),
+            ])
+          : el('div', { className: 'hub-notice' }, [
+              el('span', {
+                text: 'No Wave 4 Cloud Sandboxes found in ' + fleet.projectId + '. Click Deploy Sandbox (Dry-Run) above to preview provisioning.',
+              }),
+            ]),
+      ])
+    );
+
+    // 6. Native GCE Auto-Stop Schedules Card
+    const schedCmd =
+      'bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh --project ' +
+      fleet.projectId +
+      ' --region ' +
+      region +
+      ' --zone ' +
+      zone +
+      ' --stop-schedule "0 19 * * *" --schedule-timezone America/Los_Angeles';
+    const schedRows = schedules.map((s) =>
+      el('tr', null, [
+        el('td', { text: s.name }),
+        el('td', { text: s.region }),
+        el('td', { text: s.vmStopSchedule || '--' }),
+        el('td', { text: s.vmStartSchedule || '--' }),
+        el('td', { text: s.timeZone }),
+        el('td', null, [el('span', { className: 'pill pill-ok', text: s.status })]),
+      ])
+    );
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row' }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'Compute Engine Auto-Stop Instance Schedules (' + schedules.length + ')' }),
+            el('p', {
+              className: 'muted',
+              text: 'Hard cloud-level evening auto-stop backstop paired with the SSH-only 60-minute systemd idle watchdog.',
+            }),
+          ]),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            'data-cta': 'copy-schedule-dryrun',
+            text: 'Copy Schedule Dry-Run',
+            onClick: () => UI.copyText(schedCmd, 'Copied Instance Schedule dry-run command.'),
+          }),
+        ]),
+        schedRows.length > 0
+          ? el('table', { className: 'data-table' }, [
+              el('thead', null, [
+                el('tr', null, [
+                  el('th', { text: 'Policy Name' }),
+                  el('th', { text: 'Region' }),
+                  el('th', { text: 'Daily Stop CRON' }),
+                  el('th', { text: 'Start CRON' }),
+                  el('th', { text: 'Timezone' }),
+                  el('th', { text: 'Status' }),
+                ]),
+              ]),
+              el('tbody', null, schedRows),
+            ])
+          : el('p', { className: 'muted', text: 'No Compute Engine instance schedules found yet. Use --stop-schedule "0 19 * * *" to attach a daily 7:00 PM backstop.' }),
+      ])
+    );
+
+    // 7. Two-Column Monitoring: IAP/SSH Sessions + Cloud NAT Egress Top Talkers
+    const iapRows = iapSessions.slice(0, 10).map((s) =>
+      el('tr', null, [
+        el('td', { style: { whiteSpace: 'nowrap', fontSize: '11.5px' }, text: s.timestamp.slice(5) }),
+        el('td', null, [
+          el('div', { style: { fontWeight: '600', fontSize: '11.5px', wordBreak: 'break-all' }, text: s.principal }),
+          el('div', { className: 'muted', style: { fontSize: '11px' }, text: s.target }),
+        ]),
+        el('td', { style: { fontSize: '11.5px', wordBreak: 'break-word' }, text: s.method }),
+      ])
+    );
+    const natBarItems = natDests.slice(0, 8).map((n, idx) => ({
+      label: n.destIp + ':' + n.destPort,
+      value: n.connections,
+      displayValue: fmtExact(n.connections) + ' conn',
+      color: MODEL_COLORS[idx % MODEL_COLORS.length],
+    }));
+
+    nodes.push(
+      el('div', { className: 'sb-two-col' }, [
+        el('div', { className: 'card' }, [
+          el('h3', { className: 'card-title', text: 'IAP & OS Login Access Feed (' + iapSessions.length + ')' }),
+          iapRows.length > 0
+            ? el('div', { className: 'sb-table-wrap' }, [
+                el('table', { className: 'data-table' }, [
+                  el('thead', null, [
+                    el('tr', null, [
+                      el('th', { text: 'UTC' }),
+                      el('th', { text: 'Principal / Target' }),
+                      el('th', { text: 'Access Method' }),
+                    ]),
+                  ]),
+                  el('tbody', null, iapRows),
+                ]),
+              ])
+            : el('p', { className: 'muted', text: 'No IAP or SSH publickey session logs recorded in the selected window.' }),
+        ]),
+        el('div', { className: 'card' }, [
+          el('h3', { className: 'card-title', text: 'Cloud NAT Outbound Top Destinations (' + natDests.length + ')' }),
+          natBarItems.length > 0
+            ? buildHorizontalBarsSvg(natBarItems, 'Cloud NAT Outbound Connections')
+            : el('p', { className: 'muted', text: 'No logged Cloud NAT outbound flows recorded in the selected window.' }),
+        ]),
+      ])
+    );
+
+    // 8. Live Host Security & Auditd Event Stream
+    const filterOpts = [
+      { id: 'all', label: 'All (' + auditEvents.length + ')' },
+      { id: 'integrity', label: 'Integrity (' + auditEvents.filter((e) => e.stream === 'integrity').length + ')' },
+      { id: 'auditd', label: 'auditd (' + auditEvents.filter((e) => e.stream === 'auditd').length + ')' },
+      { id: 'auth', label: 'auth (' + auditEvents.filter((e) => e.stream === 'auth').length + ')' },
+      { id: 'lifecycle', label: 'lifecycle (' + auditEvents.filter((e) => e.stream === 'lifecycle').length + ')' },
+    ];
+    const filteredLogs =
+      sandboxAuditFilter === 'all' ? auditEvents : auditEvents.filter((e) => e.stream === sandboxAuditFilter);
+    const logRows = filteredLogs.slice(0, 20).map((e) => {
+      const badgeCls =
+        e.stream === 'integrity'
+          ? e.message.includes('FAIL')
+            ? 'pill pill-err'
+            : 'pill pill-ok'
+          : e.message.includes('orbit_identity_config')
+          ? 'pill pill-err'
+          : 'pill pill-soft';
+      return el('tr', null, [
+        el('td', { text: e.timestamp }),
+        el('td', null, [el('span', { className: badgeCls, text: e.stream })]),
+        el('td', { className: 'sb-log-msg', text: e.message }),
+      ]);
+    });
+    const auditCliCmd =
+      'gcloud logging read \'logName:"orbit_auditd" OR logName:"orbit_auth" OR logName:"orbit_lifecycle" OR logName:"shielded_vm_integrity"\' --project=' +
+      fleet.projectId +
+      ' --limit=25 --format=\'table(timestamp,logName.basename(),jsonPayload.message)\'';
+
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row' }, [
+          el('h3', { className: 'card-title', text: 'Host Linux auditd, Auth & Shielded Integrity Stream' }),
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            'data-cta': 'copy-audit-query',
+            text: 'Copy gcloud Audit Query',
+            onClick: () => UI.copyText(auditCliCmd, 'Copied read-only Cloud Logging audit query.'),
+          }),
+        ]),
+        el(
+          'div',
+          { className: 'sb-filter-row' },
+          filterOpts.map((f) =>
+            el('button', {
+              type: 'button',
+              className: 'btn' + (sandboxAuditFilter === f.id ? ' btn-primary' : ''),
+              'data-cta': 'sandbox-log-filter-' + f.id,
+              text: f.label,
+              onClick: () => {
+                sandboxAuditFilter = f.id;
+                render();
+              },
+            })
+          )
+        ),
+        logRows.length > 0
+          ? el('table', { className: 'data-table' }, [
+              el('thead', null, [
+                el('tr', null, [
+                  el('th', { text: 'Time (UTC)' }),
+                  el('th', { text: 'Stream' }),
+                  el('th', { text: 'Decoded Event' }),
+                ]),
+              ]),
+              el('tbody', null, logRows),
+            ])
+          : el('p', { className: 'muted', text: 'No matching host security events in the selected window.' }),
+      ])
+    );
+
+    viewRoot.replaceChildren(...nodes);
+  }
+
   function renderSecurity() {
     const gcp = (state.agency && state.agency.config && state.agency.config.gcp) || {};
     const sec = (projectDashState.data && projectDashState.data.sections && projectDashState.data.sections.securitySummary) || null;
@@ -1749,7 +2333,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.0.1') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.1.0') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -1848,7 +2432,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.0.1' }),
+                    el('td', { text: s.version || '1.1.0' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -2060,7 +2644,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.0.1';
+    const localSuiteVer = (state && state.suiteVersion) || '1.1.0';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -2074,7 +2658,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.0.1') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.1.0') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
@@ -2250,6 +2834,7 @@
     if (activeTab === 'admin') renderAdminHome();
     else if (activeTab === 'playbooks') renderPlaybooks();
     else if (activeTab === 'dashboards') renderDashboards();
+    else if (activeTab === 'sandboxes') renderSandboxFleet();
     else if (activeTab === 'security') renderSecurity();
     else if (activeTab === 'tokenomics') renderTokenomics();
     else if (activeTab === 'approvals') renderApprovals();
@@ -2268,6 +2853,9 @@
         if (activeTab === 'dashboards' && activeProject) {
           refreshAllDashboards(activeProject, telemetryWindowDays, false);
         }
+        if (activeTab === 'sandboxes' && activeProject) {
+          refreshSandboxFleet(activeProject, sandboxWindowHours, false);
+        }
         if (activeTab === 'security' && activeProject && !projectDashState.data && !projectDashState.loading) {
           refreshProjectDashboards(activeProject, telemetryWindowDays, false);
         }
@@ -2285,9 +2873,13 @@
     }
     activeProject = projectSelect.value;
     datastoreFilter = '';
+    sandboxPendingAction = null;
     render();
     if ((activeTab === 'dashboards' || activeTab === 'security') && activeProject) {
       refreshAllDashboards(activeProject, telemetryWindowDays, true);
+    }
+    if (activeTab === 'sandboxes' && activeProject) {
+      refreshSandboxFleet(activeProject, sandboxWindowHours, true);
     }
   });
 
@@ -2301,6 +2893,9 @@
     }
     if ((activeTab === 'dashboards' || activeTab === 'security') && activeProject) {
       refreshAllDashboards(activeProject, telemetryWindowDays, true);
+    }
+    if (activeTab === 'sandboxes' && activeProject) {
+      refreshSandboxFleet(activeProject, sandboxWindowHours, true);
     }
     const hubCfg = (state && state.hubConfig) || {};
     const cfg = (state && state.agency && state.agency.config) || {};

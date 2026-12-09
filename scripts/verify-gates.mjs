@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.0.1';
-const EXPECTED_TAG = 'orbit-v1.0.1';
+const EXPECTED_VERSION = '1.1.0';
+const EXPECTED_TAG = 'orbit-v1.1.0';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -463,6 +463,54 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
         let payload = mockState();
         if (String(url).includes('/api/deliverable/read')) {
           payload = { ok: true, name: 'sample.html', html: '<html><body>ok</body></html>' };
+        } else if (String(url).includes('/api/sandboxes/fleet')) {
+          payload = {
+            ok: true,
+            projectId: 'state-dot-ai-prod',
+            windowHours: 24,
+            checkedAt: '2026-12-09T02:10:00Z',
+            summary: {
+              totalSandboxes: 1,
+              runningCount: 0,
+              parkedCount: 1,
+              posturePassedCount: 1,
+              scheduledCount: 1,
+              iapEventsCount: 2,
+              uniqueIapPrincipals: 1,
+              auditEventsCount: 4,
+              tamperAlertCount: 0,
+              integrityPassCount: 1,
+              integrityFailCount: 0,
+              natDestinationsCount: 1,
+              currentBurnHourlyUsd: 0,
+              monthly24x7Usd: 98,
+              monthlyParkedEstUsd: 23,
+              monthlySavingsEstUsd: 75,
+            },
+            instances: [
+              {
+                id: '1001',
+                name: 'orbit-cloud-sandbox',
+                zone: 'us-east4-a',
+                region: 'us-east4',
+                status: 'TERMINATED',
+                machineType: 'e2-standard-4',
+                privateIp: '10.240.0.2',
+                publicIp: null,
+                serviceAccount: 'orbit-sandbox-sa@state-dot-ai-prod.iam.gserviceaccount.com',
+                idleMinutes: 60,
+                schedules: [{ name: 'orbit-sandbox-auto-stop', vmStopSchedule: '0 19 * * *', timeZone: 'America/Los_Angeles' }],
+                posture: { noPublicIp: true, shieldedVm: true, osLogin: true, dedicatedSa: true, cmek: false, confidentialCompute: false, hasSchedule: true, passed: true },
+                metrics: { cpuPct: 1.5, memPct: 7.0, diskPct: 9.5, sampledAt: '2026-12-09T02:00:00Z' },
+                cost: { hourlyUsd: 0.134, currentHourlyUsd: 0, monthly24x7Usd: 98, monthlyParkedEstUsd: 23 },
+              },
+            ],
+            schedules: [{ name: 'orbit-sandbox-auto-stop', region: 'us-east4', status: 'ACTIVE', vmStopSchedule: '0 19 * * *', vmStartSchedule: '', timeZone: 'America/Los_Angeles' }],
+            iapSessions: [{ timestamp: '2026-12-09 01:00:00', principal: 'analyst@dot.state.gov', method: 'SSH over IAP', target: 'orbit-cloud-sandbox', severity: 'INFO' }],
+            auditEvents: [{ timestamp: '2026-12-09 01:05:00', stream: 'integrity', instanceId: '1001', severity: 'NOTICE', message: 'Shielded VM boot attestation: early=PASS, late=PASS' }],
+            natTopDestinations: [{ destIp: '151.101.2.132', destPort: '443', connections: 3 }],
+            warnings: [],
+          };
         }
         return { then(cb) { return Promise.resolve(cb({ status: 200, json: () => ({ then(c2) { return Promise.resolve(c2(payload)); } }) })); } };
       },
@@ -550,7 +598,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
     }
 
     // Verify smart version-aware Refresh reload trigger
-    currentServerVersion = '1.0.2';
+    currentServerVersion = '1.1.1';
     document.getElementById('btn-refresh').click();
     await flushMicrotasks();
     if (events.reload < 1) {

@@ -33,6 +33,9 @@ NAT_NAME="orbit-sandbox-nat"
 FIREWALL_NAME="orbit-sandbox-allow-iap-ssh"
 SA_NAME="orbit-sandbox-sa"
 IDLE_MINUTES="60"
+STOP_SCHEDULE=""
+SCHEDULE_TIMEZONE="America/Los_Angeles"
+SCHEDULE_NAME="orbit-sandbox-auto-stop"
 CONFIDENTIAL_COMPUTE=0
 KMS_KEY=""
 MODE="dry-run" # dry-run | apply | status | teardown
@@ -55,7 +58,10 @@ Options:
   --name <VM_NAME>             Sandbox VM name (default: orbit-cloud-sandbox)
   --machine-type <TYPE>        Machine type (default: e2-standard-4; use n2d-standard-4 for Confidential VM)
   --disk-size <SIZE>           Boot disk size (default: 50GB)
-  --idle-minutes <N>           Auto-stop after N idle minutes; 0 disables (default: 60)
+  --idle-minutes <N>           Auto-stop after N idle minutes with 0 SSH tunnels; 0 disables (default: 60)
+  --stop-schedule <CRON>       Optional native GCE daily stop CRON (e.g. "0 19 * * *" for 7:00 PM hard backstop)
+  --schedule-timezone <IANA>   IANA timezone for --stop-schedule (default: America/Los_Angeles)
+  --schedule-name <NAME>       Resource policy name for --stop-schedule (default: orbit-sandbox-auto-stop)
   --with-confidential-compute  Enable AMD SEV Confidential Compute (requires n2d/c2d/c3 machine type)
   --kms-key <FULL_KEY_URI>     Optional CMEK key for boot disk (omitted by default)
   -h, --help                   Show this help
@@ -71,6 +77,9 @@ while [ $# -gt 0 ]; do
     --machine-type) MACHINE_TYPE="$2"; shift 2 ;;
     --disk-size) DISK_SIZE="$2"; shift 2 ;;
     --idle-minutes) IDLE_MINUTES="$2"; shift 2 ;;
+    --stop-schedule) STOP_SCHEDULE="$2"; shift 2 ;;
+    --schedule-timezone) SCHEDULE_TIMEZONE="$2"; shift 2 ;;
+    --schedule-name) SCHEDULE_NAME="$2"; shift 2 ;;
     --with-confidential-compute) CONFIDENTIAL_COMPUTE=1; shift ;;
     --kms-key) KMS_KEY="$2"; shift 2 ;;
     --dry-run) MODE="dry-run"; shift ;;
@@ -93,6 +102,21 @@ if ! [[ "$PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]]; then
   exit 1
 fi
 
+if [ -n "$STOP_SCHEDULE" ] && ! [[ "$STOP_SCHEDULE" =~ ^[0-9*,/-]+[[:space:]]+[0-9*,/-]+[[:space:]]+[0-9*,/-]+[[:space:]]+[0-9*,/-]+[[:space:]]+[0-9*,/-]+$ ]]; then
+  echo "ERROR: Invalid --stop-schedule 5-field CRON expression: $STOP_SCHEDULE" >&2
+  exit 1
+fi
+
+if ! [[ "$SCHEDULE_TIMEZONE" =~ ^[A-Za-z0-9_/+.-]{2,64}$ ]]; then
+  echo "ERROR: Invalid --schedule-timezone value: $SCHEDULE_TIMEZONE" >&2
+  exit 1
+fi
+
+if ! [[ "$SCHEDULE_NAME" =~ ^[a-z][a-z0-9-]{1,61}[a-z0-9]$ ]]; then
+  echo "ERROR: Invalid --schedule-name value: $SCHEDULE_NAME" >&2
+  exit 1
+fi
+
 if [ "$CONFIDENTIAL_COMPUTE" -eq 1 ] && [[ "$MACHINE_TYPE" == e2-* ]]; then
   echo "ERROR: --with-confidential-compute is incompatible with $MACHINE_TYPE. Use --machine-type n2d-standard-4 (or c2d/c3)." >&2
   exit 1
@@ -105,7 +129,7 @@ if [ "$MODE" = "status" ]; then
   gcloud compute instances list \
     --project="$PROJECT_ID" \
     --filter="labels.wave=wave4-cloud-sandbox" \
-    --format="table(name,zone.basename(),status,machineType.basename(),networkInterfaces[0].networkIP:label=PRIVATE_IP,networkInterfaces[0].accessConfigs[0].natIP.yesno(no=NONE):label=PUBLIC_IP,shieldedInstanceConfig.enableSecureBoot:label=SECURE_BOOT,serviceAccounts[0].email:label=SERVICE_ACCOUNT)" \
+    --format="table(name,zone.basename(),status,machineType.basename(),networkInterfaces[0].networkIP:label=PRIVATE_IP,networkInterfaces[0].accessConfigs[0].natIP.yesno(no=NONE):label=PUBLIC_IP,shieldedInstanceConfig.enableSecureBoot:label=SECURE_BOOT,resourcePolicies.basename():label=SCHEDULES,serviceAccounts[0].email:label=SERVICE_ACCOUNT)" \
     --quiet
 
   echo ""
@@ -131,7 +155,8 @@ Ingress:       IAP TCP Tunnel ONLY (35.235.240.0/20 -> tcp:22, target SA bound)
 Egress:        Private Google Access + Logged Cloud NAT (${NAT_NAME})
 Identity:      OS Login IAM SSH + least-privilege SA (${SA_EMAIL})
 Telemetry:     VPC Flow Logs + NAT Logs + Firewall Logs + Ops Agent + Linux auditd
-Cost Control:  Idle auto-stop after ${IDLE_MINUTES} min (\$0/hr compute when parked)
+Cost Control:  Idle auto-stop after ${IDLE_MINUTES} min of 0 SSH tunnels (\$0/hr when parked)
+Hard Schedule: $([ -n "$STOP_SCHEDULE" ] && echo "${SCHEDULE_NAME}: stop '${STOP_SCHEDULE}' (${SCHEDULE_TIMEZONE})" || echo "Off (pass --stop-schedule '0 19 * * *' for daily backstop)")
 Confidential:  $([ "$CONFIDENTIAL_COMPUTE" -eq 1 ] && echo "ENABLED (AMD SEV)" || echo "Off (optional upgrade)")
 CMEK Key:      $([ -n "$KMS_KEY" ] && echo "$KMS_KEY" || echo "Google-managed encryption (optional upgrade)")
 Blast Radius:  Zero modifications to default VPC, Cloud Run, or Gemini Enterprise apps
@@ -157,6 +182,17 @@ Blast Radius:  Zero modifications to default VPC, Cloud Run, or Gemini Enterpris
 
 [6/7] Create hardened Private-IP Shielded VM with OS Login + Ops Agent + auditd + idle auto-stop:
   gcloud compute instances create ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --machine-type=${MACHINE_TYPE} --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=${DISK_SIZE} --boot-disk-type=pd-balanced --subnet=${SUBNET_NAME} --no-address --service-account=${SA_EMAIL} --scopes=logging-write,monitoring-write --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring --metadata=enable-oslogin=TRUE,orbit-idle-minutes=${IDLE_MINUTES} --metadata-from-file=startup-script=${STARTUP_SCRIPT} --labels=managed-by=orbit-kit,wave=wave4-cloud-sandbox,compliance=fedramp-high-il4-cjis-ready --quiet
+EOF
+  if [ -n "$STOP_SCHEDULE" ]; then
+    cat <<EOF
+
+[Optional] Attach native GCE Instance Schedule (${SCHEDULE_NAME}):
+  gcloud compute resource-policies create instance-schedule ${SCHEDULE_NAME} --project=${PROJECT_ID} --region=${REGION} --vm-stop-schedule="${STOP_SCHEDULE}" --timezone="${SCHEDULE_TIMEZONE}" --description="Orbit Wave 4 daily auto-stop cost guard" --quiet
+  gcloud compute instances add-resource-policies ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --resource-policies=${SCHEDULE_NAME} --quiet
+  # Note: Ensure Compute Engine system SA (service-<PROJECT_NUMBER>@compute-system.iam.gserviceaccount.com) has compute.instances.stop on the VM.
+EOF
+  fi
+  cat <<EOF
 
 [7/7] Rollback / Teardown Plan:
   bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh --project ${PROJECT_ID} --region ${REGION} --zone ${ZONE} --name ${VM_NAME} --teardown
@@ -172,7 +208,9 @@ fi
 
 if [ "$MODE" = "teardown" ]; then
   echo "=== Tearing down Orbit Wave 4 Cloud Sandbox in ${PROJECT_ID} ==="
+  gcloud compute instances remove-resource-policies "${VM_NAME}" --resource-policies="${SCHEDULE_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1 || true
   gcloud compute instances delete "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" --quiet || true
+  gcloud compute resource-policies delete "${SCHEDULE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1 || true
   gcloud compute firewall-rules delete "${FIREWALL_NAME}" --project="${PROJECT_ID}" --quiet || true
   gcloud compute routers nats delete "${NAT_NAME}" --router="${ROUTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
   gcloud compute routers delete "${ROUTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
@@ -304,6 +342,28 @@ if ! gcloud compute instances describe "${VM_NAME}" --zone="${ZONE}" --project="
     --labels="managed-by=orbit-kit,wave=wave4-cloud-sandbox,compliance=fedramp-high-il4-cjis-ready" \
     "${EXTRA_FLAGS[@]}" \
     --quiet
+fi
+
+# 7. Optional native GCE Instance Schedule (hard after-hours auto-stop backstop)
+if [ -n "$STOP_SCHEDULE" ]; then
+  if ! gcloud compute resource-policies describe "${SCHEDULE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+    gcloud compute resource-policies create instance-schedule "${SCHEDULE_NAME}" \
+      --project="${PROJECT_ID}" \
+      --region="${REGION}" \
+      --vm-stop-schedule="${STOP_SCHEDULE}" \
+      --timezone="${SCHEDULE_TIMEZONE}" \
+      --description="Orbit Wave 4 daily auto-stop cost guard" \
+      --quiet
+  fi
+  ATTACHED_POLICIES="$(gcloud compute instances describe "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --format="value(resourcePolicies)" --quiet 2>/dev/null || true)"
+  if [[ "$ATTACHED_POLICIES" != *"${SCHEDULE_NAME}"* ]]; then
+    gcloud compute instances add-resource-policies "${VM_NAME}" \
+      --project="${PROJECT_ID}" \
+      --zone="${ZONE}" \
+      --resource-policies="${SCHEDULE_NAME}" \
+      --quiet
+  fi
+  echo "Attached Compute Engine Instance Schedule '${SCHEDULE_NAME}' (${STOP_SCHEDULE} ${SCHEDULE_TIMEZONE}) to ${VM_NAME}."
 fi
 
 echo ""

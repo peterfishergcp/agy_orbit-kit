@@ -23,6 +23,18 @@ const MAX_AUTH_BYTES = 256 * 1024;
 const MAX_HUB_BYTES = 2 * 1024 * 1024;
 const JWT_LIFETIME_SEC = 900;
 const JWT_REFRESH_BUFFER_MS = 180 * 1000;
+const ZONE_RE = /^[a-z]+-[a-z0-9]+-[a-z]$/;
+const INSTANCE_RE = /^[a-z][a-z0-9-]{1,61}[a-z0-9]$/;
+const SANDBOX_ACTIONS = new Set(['start', 'stop']);
+const MACHINE_HOURLY_USD = {
+  'e2-standard-2': 0.067,
+  'e2-standard-4': 0.134,
+  'e2-standard-8': 0.268,
+  'n2d-standard-4': 0.169,
+  'n2d-standard-8': 0.338,
+  'c2d-standard-4': 0.181,
+  'c3-standard-4': 0.209,
+};
 
 let cachedAccessToken = null; // { token: string, expiresAt: number, source: string }
 let cachedIapJwt = null; // { key: string, jwt: string, expiresAt: number }
@@ -686,6 +698,450 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
         defaultComputeSaCount,
       },
     },
+  };
+}
+
+// --- Wave 4 Cloud Sandbox Fleet Visibility & Gated Lifecycle Controls ---
+
+async function gcpPostJson(urlStr, accessToken, projectId, bodyObj) {
+  try {
+    const bodyStr = bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : '';
+    const headers = {
+      Authorization: `Bearer ${accessToken}`,
+      'x-goog-user-project': projectId,
+    };
+    if (bodyStr) headers['Content-Type'] = 'application/json';
+    const res = await httpsJsonRequest(urlStr, {
+      method: 'POST',
+      headers,
+      bodyStr: bodyStr || null,
+      timeoutMs: 12000,
+      maxBytes: MAX_HUB_BYTES,
+    });
+    if (res.status >= 200 && res.status < 300) {
+      return { ok: true, status: res.status, data: res.json || {} };
+    }
+    const msg = (res.json && res.json.error && res.json.error.message) || `HTTP ${res.status}`;
+    return { ok: false, status: res.status, error: msg.slice(0, 180) };
+  } catch (err) {
+    return { ok: false, status: 0, error: (err && err.message) || 'Request failed' };
+  }
+}
+
+function extractLatestMetricByInstance(tsRes, { scale = 1 } = {}) {
+  const byId = new Map();
+  if (!tsRes || !tsRes.ok || !Array.isArray(tsRes.data.timeSeries)) return byId;
+  for (const ts of tsRes.data.timeSeries) {
+    const instId = String((ts.resource && ts.resource.labels && ts.resource.labels.instance_id) || '');
+    if (!instId) continue;
+    const pts = Array.isArray(ts.points) ? ts.points : [];
+    if (pts.length === 0) continue;
+    const latest = pts[0];
+    const valObj = latest && latest.value ? latest.value : {};
+    const raw =
+      typeof valObj.doubleValue === 'number'
+        ? valObj.doubleValue
+        : typeof valObj.int64Value === 'string' || typeof valObj.int64Value === 'number'
+        ? Number(valObj.int64Value)
+        : NaN;
+    if (!Number.isFinite(raw)) continue;
+    const pct = Number(Math.max(0, Math.min(100, raw * scale)).toFixed(1));
+    const endTime = String((latest.interval && latest.interval.endTime) || '');
+    const prev = byId.get(instId);
+    if (!prev || pct > prev.value) {
+      byId.set(instId, { value: pct, sampledAt: endTime });
+    }
+  }
+  return byId;
+}
+
+export async function fetchSandboxFleet(projectId, windowHours = 24) {
+  const cleanProj = String(projectId || '').trim();
+  if (!PROJECT_ID_RE.test(cleanProj)) {
+    return { ok: false, status: 400, error: 'Valid GCP projectId is required.' };
+  }
+  const hours = [24, 168, 720].includes(Number(windowHours)) ? Number(windowHours) : 24;
+  const auth = await resolveAdminAccessToken({ forceRefresh: false });
+  if (!auth) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'No active gcloud or ADC session detected on this workstation. Run `gcloud auth login` first.',
+    };
+  }
+
+  const encProj = encodeURIComponent(cleanProj);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const sinceIso = new Date(nowMs - hours * 3600 * 1000).toISOString();
+  const monSinceIso = new Date(nowMs - Math.min(hours, 24) * 3600 * 1000).toISOString();
+
+  const cpuUrl =
+    `https://monitoring.googleapis.com/v3/projects/${encProj}/timeSeries?` +
+    `filter=${encodeURIComponent('metric.type="compute.googleapis.com/instance/cpu/utilization"')}` +
+    `&interval.startTime=${encodeURIComponent(monSinceIso)}&interval.endTime=${encodeURIComponent(nowIso)}` +
+    `&aggregation.alignmentPeriod=300s&aggregation.perSeriesAligner=ALIGN_MEAN&pageSize=100`;
+  const memUrl =
+    `https://monitoring.googleapis.com/v3/projects/${encProj}/timeSeries?` +
+    `filter=${encodeURIComponent('metric.type="agent.googleapis.com/memory/percent_used" AND metric.labels.state="used"')}` +
+    `&interval.startTime=${encodeURIComponent(monSinceIso)}&interval.endTime=${encodeURIComponent(nowIso)}` +
+    `&aggregation.alignmentPeriod=300s&aggregation.perSeriesAligner=ALIGN_MEAN&pageSize=100`;
+  const diskUrl =
+    `https://monitoring.googleapis.com/v3/projects/${encProj}/timeSeries?` +
+    `filter=${encodeURIComponent('metric.type="agent.googleapis.com/disk/percent_used" AND metric.labels.state="used"')}` +
+    `&interval.startTime=${encodeURIComponent(monSinceIso)}&interval.endTime=${encodeURIComponent(nowIso)}` +
+    `&aggregation.alignmentPeriod=300s&aggregation.perSeriesAligner=ALIGN_MEAN&pageSize=100`;
+
+  const logEndpoint = 'https://logging.googleapis.com/v2/entries:list';
+  const [instRes, polRes, cpuRes, memRes, diskRes, iapLogRes, hostLogRes, natLogRes] = await Promise.all([
+    gcpGetJson(
+      `https://compute.googleapis.com/compute/v1/projects/${encProj}/aggregated/instances?filter=${encodeURIComponent('labels.wave=wave4-cloud-sandbox')}&maxResults=200`,
+      auth.token,
+      cleanProj
+    ),
+    gcpGetJson(
+      `https://compute.googleapis.com/compute/v1/projects/${encProj}/aggregated/resourcePolicies?maxResults=200`,
+      auth.token,
+      cleanProj
+    ),
+    gcpGetJson(cpuUrl, auth.token, cleanProj),
+    gcpGetJson(memUrl, auth.token, cleanProj),
+    gcpGetJson(diskUrl, auth.token, cleanProj),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `(protoPayload.serviceName="iap.googleapis.com" OR (protoPayload.serviceName="oslogin.googleapis.com" AND NOT protoPayload.methodName:"ListLoginProfiles") OR (logName:"orbit_auth" AND jsonPayload.message:"Accepted publickey")) AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 30,
+    }),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `(logName:"orbit_auditd" OR logName:"orbit_auth" OR logName:"orbit_lifecycle" OR logName:"shielded_vm_integrity") AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 50,
+    }),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `logName:"compute.googleapis.com%2Fnat_flows" AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 100,
+    }),
+  ]);
+
+  // 1. Parse Instance Schedules (Resource Policies)
+  const scheduleByName = new Map();
+  const schedules = [];
+  if (polRes.ok && polRes.data && polRes.data.items && typeof polRes.data.items === 'object') {
+    for (const [scopeKey, scopeVal] of Object.entries(polRes.data.items)) {
+      const list = Array.isArray(scopeVal && scopeVal.resourcePolicies) ? scopeVal.resourcePolicies : [];
+      for (const p of list) {
+        if (!p || !p.instanceSchedulePolicy) continue;
+        const isp = p.instanceSchedulePolicy;
+        const entry = {
+          name: String(p.name || ''),
+          region: String(p.region || scopeKey).split('/').pop() || '',
+          status: String(p.status || 'ACTIVE'),
+          vmStartSchedule: String((isp.vmStartSchedule && isp.vmStartSchedule.schedule) || ''),
+          vmStopSchedule: String((isp.vmStopSchedule && isp.vmStopSchedule.schedule) || ''),
+          timeZone: String(isp.timeZone || 'UTC'),
+          description: String(p.description || ''),
+        };
+        scheduleByName.set(entry.name, entry);
+        schedules.push(entry);
+      }
+    }
+  }
+
+  // 2. Host Metrics Maps
+  const cpuByInst = extractLatestMetricByInstance(cpuRes, { scale: 100 });
+  const memByInst = extractLatestMetricByInstance(memRes, { scale: 1 });
+  const diskByInst = extractLatestMetricByInstance(diskRes, { scale: 1 });
+
+  // 3. Parse Wave 4 Sandbox Instances & Compliance Posture
+  const instances = [];
+  if (instRes.ok && instRes.data && instRes.data.items && typeof instRes.data.items === 'object') {
+    for (const [scopeKey, scopeVal] of Object.entries(instRes.data.items)) {
+      const list = Array.isArray(scopeVal && scopeVal.instances) ? scopeVal.instances : [];
+      for (const inst of list) {
+        if (!inst || !inst.name) continue;
+        const instId = String(inst.id || '');
+        const zone = String(inst.zone || scopeKey).split('/').pop() || '';
+        const region = zone.replace(/-[a-z]$/, '');
+        const machineType = String(inst.machineType || '').split('/').pop() || 'unknown';
+        const status = String(inst.status || 'UNKNOWN');
+        const ni = Array.isArray(inst.networkInterfaces) && inst.networkInterfaces[0] ? inst.networkInterfaces[0] : {};
+        const privateIp = String(ni.networkIP || '--');
+        const publicIp =
+          Array.isArray(ni.accessConfigs) && ni.accessConfigs[0] && ni.accessConfigs[0].natIP
+            ? String(ni.accessConfigs[0].natIP)
+            : '';
+        const saEmail =
+          Array.isArray(inst.serviceAccounts) && inst.serviceAccounts[0] && inst.serviceAccounts[0].email
+            ? String(inst.serviceAccounts[0].email)
+            : '';
+        const shieldedCfg = inst.shieldedInstanceConfig || {};
+        const metaItems = Array.isArray(inst.metadata && inst.metadata.items) ? inst.metadata.items : [];
+        const metaMap = new Map(metaItems.map((m) => [String(m.key || ''), String(m.value || '')]));
+        const osLogin = String(metaMap.get('enable-oslogin') || '').toUpperCase() === 'TRUE';
+        const idleMinutes = Number(metaMap.get('orbit-idle-minutes') || 60);
+        const disks = Array.isArray(inst.disks) ? inst.disks : [];
+        const cmek = disks.some((d) => Boolean(d && d.diskEncryptionKey && d.diskEncryptionKey.kmsKeyName));
+        const confidentialCompute = Boolean(
+          inst.confidentialInstanceConfig && inst.confidentialInstanceConfig.enableConfidentialCompute
+        );
+        const attachedPolicyNames = (Array.isArray(inst.resourcePolicies) ? inst.resourcePolicies : []).map((u) =>
+          String(u).split('/').pop()
+        );
+        const attachedSchedules = attachedPolicyNames
+          .map((pn) => scheduleByName.get(pn) || { name: pn, vmStopSchedule: '', vmStartSchedule: '', timeZone: '' })
+          .filter((x) => x && x.name);
+
+        const noPublicIp = !publicIp;
+        const shieldedVm = Boolean(
+          shieldedCfg.enableSecureBoot && shieldedCfg.enableVtpm && shieldedCfg.enableIntegrityMonitoring
+        );
+        const dedicatedSa = Boolean(saEmail) && !saEmail.endsWith('-compute@developer.gserviceaccount.com');
+        const posturePassed = noPublicIp && shieldedVm && osLogin && dedicatedSa;
+
+        const hourlyUsd = MACHINE_HOURLY_USD[machineType] || 0.134;
+        const cpuSample = cpuByInst.get(instId) || null;
+        const memSample = memByInst.get(instId) || null;
+        const diskSample = diskByInst.get(instId) || null;
+
+        instances.push({
+          id: instId,
+          name: String(inst.name),
+          zone,
+          region,
+          status,
+          machineType,
+          privateIp,
+          publicIp: publicIp || null,
+          serviceAccount: saEmail || '(none)',
+          idleMinutes: Number.isFinite(idleMinutes) ? idleMinutes : 60,
+          createdAt: String(inst.creationTimestamp || '').slice(0, 19).replace('T', ' '),
+          lastStartAt: String(inst.lastStartTimestamp || '').slice(0, 19).replace('T', ' '),
+          lastStopAt: String(inst.lastStopTimestamp || '').slice(0, 19).replace('T', ' '),
+          schedules: attachedSchedules,
+          posture: {
+            noPublicIp,
+            shieldedVm,
+            osLogin,
+            dedicatedSa,
+            cmek,
+            confidentialCompute,
+            hasSchedule: attachedSchedules.length > 0,
+            passed: posturePassed,
+          },
+          metrics: {
+            cpuPct: cpuSample ? cpuSample.value : null,
+            memPct: memSample ? memSample.value : null,
+            diskPct: diskSample ? diskSample.value : null,
+            sampledAt: (cpuSample && cpuSample.sampledAt) || (memSample && memSample.sampledAt) || '',
+          },
+          cost: {
+            hourlyUsd,
+            currentHourlyUsd: status === 'RUNNING' ? hourlyUsd : 0,
+            monthly24x7Usd: Number((hourlyUsd * 730).toFixed(0)),
+            monthlyParkedEstUsd: Number((hourlyUsd * 173).toFixed(0)),
+          },
+        });
+      }
+    }
+  }
+  instances.sort((a, b) => (a.status === 'RUNNING' ? -1 : 1) - (b.status === 'RUNNING' ? -1 : 1) || a.name.localeCompare(b.name));
+
+  // 4. Parse IAP Tunnel, OS Login & SSH Publickey Access Sessions
+  const iapEntries = iapLogRes.ok && Array.isArray(iapLogRes.data.entries) ? iapLogRes.data.entries : [];
+  const iapPrincipals = new Set();
+  const iapSessions = iapEntries.map((e) => {
+    const pp = e.protoPayload || {};
+    const jp = e.jsonPayload || {};
+    const logRaw = decodeURIComponent(String(e.logName || ''));
+    if (logRaw.includes('orbit_auth')) {
+      const msg = String(jp.message || e.textPayload || '');
+      const m = msg.match(/Accepted publickey for (\S+) from (\S+)/);
+      const user = m ? m[1] : 'oslogin-user';
+      const srcIp = m ? m[2] : 'IAP';
+      if (user) iapPrincipals.add(user);
+      return {
+        timestamp: String(e.timestamp || '').slice(0, 19).replace('T', ' '),
+        principal: user,
+        method: 'SSH over IAP (' + srcIp + ')',
+        target: String((e.resource && e.resource.labels && e.resource.labels.instance_id) || 'sandbox'),
+        severity: 'INFO',
+      };
+    }
+    const authInfo = pp.authenticationInfo || {};
+    const principal = String(authInfo.principalEmail || '(unknown)');
+    if (principal && principal !== '(unknown)') iapPrincipals.add(principal);
+    const methodFull = String(pp.methodName || '');
+    const methodShort = methodFull.split('.').slice(-2).join('.') || methodFull || 'AuthorizeUser';
+    const resName = String(pp.resourceName || '').split('/').slice(-2).join('/') || String(pp.resourceName || '--');
+    return {
+      timestamp: String(e.timestamp || '').slice(0, 19).replace('T', ' '),
+      principal,
+      method: methodShort,
+      target: resName,
+      severity: String(e.severity || 'INFO'),
+    };
+  });
+
+  // 5. Parse Host Audit, Auth, Lifecycle, and Shielded Integrity Events
+  const hostEntries = hostLogRes.ok && Array.isArray(hostLogRes.data.entries) ? hostLogRes.data.entries : [];
+  let integrityPassCount = 0;
+  let integrityFailCount = 0;
+  let tamperAlertCount = 0;
+  const decodeAuditHex = (raw) =>
+    raw.replace(/proctitle=([0-9A-Fa-f]{4,})/g, (_, hex) => {
+      try {
+        const buf = Buffer.from(hex.length % 2 === 0 ? hex : hex.slice(0, -1), 'hex');
+        const decoded = buf.toString('utf8').replace(/\u0000+/g, ' ').replace(/[^\x20-\x7e]/g, '').trim();
+        return decoded ? `cmd="${decoded.slice(0, 140)}"` : `proctitle=${hex.slice(0, 24)}`;
+      } catch {
+        return `proctitle=${hex.slice(0, 24)}`;
+      }
+    });
+  const auditEvents = hostEntries.map((e) => {
+    const logRaw = decodeURIComponent(String(e.logName || ''));
+    const streamName = logRaw.split('/').pop() || 'unknown';
+    let stream = 'other';
+    if (streamName.includes('orbit_auditd')) stream = 'auditd';
+    else if (streamName.includes('orbit_auth')) stream = 'auth';
+    else if (streamName.includes('orbit_lifecycle')) stream = 'lifecycle';
+    else if (streamName.includes('shielded_vm_integrity')) stream = 'integrity';
+
+    const jp = e.jsonPayload || {};
+    let msg = String(e.textPayload || jp.message || '');
+    if (stream === 'integrity') {
+      const earlyOk = jp.earlyBootReportEvent ? jp.earlyBootReportEvent.policyEvaluationPassed !== false : true;
+      const lateOk = jp.lateBootReportEvent ? jp.lateBootReportEvent.policyEvaluationPassed !== false : true;
+      const passed = earlyOk && lateOk;
+      if (passed) integrityPassCount++;
+      else integrityFailCount++;
+      msg = `Shielded VM boot attestation: early=${earlyOk ? 'PASS' : 'FAIL'}, late=${lateOk ? 'PASS' : 'FAIL'}`;
+    } else if (stream === 'auditd') {
+      msg = decodeAuditHex(msg);
+    }
+    if (msg.includes('orbit_identity_config')) tamperAlertCount++;
+    return {
+      timestamp: String(e.timestamp || '').slice(0, 19).replace('T', ' '),
+      stream,
+      instanceId: String((e.resource && e.resource.labels && e.resource.labels.instance_id) || '--'),
+      severity: String(e.severity || 'DEFAULT'),
+      message: msg.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) || '(structured event)',
+    };
+  });
+
+  // 6. Aggregate Cloud NAT Top Outbound Destinations
+  const natEntries = natLogRes.ok && Array.isArray(natLogRes.data.entries) ? natLogRes.data.entries : [];
+  const natAgg = new Map();
+  for (const e of natEntries) {
+    const conn = (e.jsonPayload && e.jsonPayload.connection) || {};
+    const destIp = String(conn.dest_ip || '');
+    const destPort = String(conn.dest_port || '');
+    if (!destIp) continue;
+    const key = `${destIp}:${destPort || '?'}`;
+    const cur = natAgg.get(key) || { destIp, destPort: destPort || '--', connections: 0, srcIp: String(conn.src_ip || '') };
+    cur.connections++;
+    natAgg.set(key, cur);
+  }
+  const natTopDestinations = Array.from(natAgg.values())
+    .sort((a, b) => b.connections - a.connections)
+    .slice(0, 12);
+
+  const runningCount = instances.filter((i) => i.status === 'RUNNING').length;
+  const parkedCount = instances.filter((i) => i.status === 'TERMINATED' || i.status === 'STOPPED').length;
+  const posturePassedCount = instances.filter((i) => i.posture.passed).length;
+  const currentBurnHourlyUsd = Number(instances.reduce((a, i) => a + i.cost.currentHourlyUsd, 0).toFixed(3));
+  const monthly24x7Usd = instances.reduce((a, i) => a + i.cost.monthly24x7Usd, 0);
+  const monthlyParkedEstUsd = instances.reduce((a, i) => a + i.cost.monthlyParkedEstUsd, 0);
+
+  const warnings = [
+    !instRes.ok ? `Compute instances: ${instRes.error}` : '',
+    !cpuRes.ok && !memRes.ok ? `Cloud Monitoring: ${cpuRes.error || memRes.error}` : '',
+    !iapLogRes.ok ? `IAP Logs: ${iapLogRes.error}` : '',
+    !hostLogRes.ok ? `Host Audit Logs: ${hostLogRes.error}` : '',
+  ].filter(Boolean);
+
+  return {
+    ok: true,
+    projectId: cleanProj,
+    windowHours: hours,
+    checkedAt: nowIso,
+    summary: {
+      totalSandboxes: instances.length,
+      runningCount,
+      parkedCount,
+      posturePassedCount,
+      scheduledCount: instances.filter((i) => i.posture.hasSchedule).length,
+      iapEventsCount: iapSessions.length,
+      uniqueIapPrincipals: iapPrincipals.size,
+      auditEventsCount: auditEvents.length,
+      tamperAlertCount,
+      integrityPassCount,
+      integrityFailCount,
+      natDestinationsCount: natTopDestinations.length,
+      currentBurnHourlyUsd,
+      monthly24x7Usd,
+      monthlyParkedEstUsd,
+      monthlySavingsEstUsd: Math.max(0, monthly24x7Usd - monthlyParkedEstUsd),
+    },
+    instances,
+    schedules,
+    iapSessions,
+    auditEvents,
+    natTopDestinations,
+    warnings,
+  };
+}
+
+export async function controlSandboxInstance({ projectId, zone, instanceName, action }) {
+  const cleanProj = String(projectId || '').trim();
+  const cleanZone = String(zone || '').trim();
+  const cleanName = String(instanceName || '').trim();
+  const cleanAction = String(action || '').trim().toLowerCase();
+
+  if (!PROJECT_ID_RE.test(cleanProj)) return { ok: false, status: 400, error: 'Invalid GCP projectId.' };
+  if (!ZONE_RE.test(cleanZone)) return { ok: false, status: 400, error: 'Invalid GCP zone.' };
+  if (!INSTANCE_RE.test(cleanName)) return { ok: false, status: 400, error: 'Invalid sandbox instance name.' };
+  if (!SANDBOX_ACTIONS.has(cleanAction)) return { ok: false, status: 400, error: 'Action must be start or stop.' };
+
+  const auth = await resolveAdminAccessToken({ forceRefresh: false });
+  if (!auth) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'No active gcloud or ADC session detected on this workstation. Run `gcloud auth login` first.',
+    };
+  }
+
+  const base = `https://compute.googleapis.com/compute/v1/projects/${encodeURIComponent(cleanProj)}/zones/${encodeURIComponent(cleanZone)}/instances/${encodeURIComponent(cleanName)}`;
+  const desc = await gcpGetJson(base, auth.token, cleanProj);
+  if (!desc.ok) {
+    return { ok: false, status: desc.status || 404, error: desc.error || 'Sandbox VM not found.' };
+  }
+  const labels = (desc.data && desc.data.labels) || {};
+  if (labels.wave !== 'wave4-cloud-sandbox') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Refused: target VM does not carry label wave=wave4-cloud-sandbox.',
+    };
+  }
+
+  const op = await gcpPostJson(`${base}/${cleanAction}`, auth.token, cleanProj, null);
+  if (!op.ok) {
+    return { ok: false, status: op.status || 502, error: op.error || `Failed to ${cleanAction} sandbox VM.` };
+  }
+  return {
+    ok: true,
+    projectId: cleanProj,
+    zone: cleanZone,
+    instanceName: cleanName,
+    action: cleanAction,
+    operationName: String((op.data && op.data.name) || ''),
+    operationStatus: String((op.data && op.data.status) || 'RUNNING'),
+    targetStatus: cleanAction === 'start' ? 'RUNNING' : 'TERMINATED',
   };
 }
 
