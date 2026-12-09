@@ -171,7 +171,7 @@ function listContacts() {
   return rows;
 }
 
-function buildState(bulletinOverride = null) {
+export function buildState(bulletinOverride = null) {
   const agency = loadAgencyConfig({ configDir: getConfigRoot() });
   const bulletin = bulletinOverride || readSyncedBulletinOrFallback(getDataRoot(), BUNDLED_BULLETIN_PATH);
   const actionsPath = path.join(MEMORY_ROOT, 'action_items.md');

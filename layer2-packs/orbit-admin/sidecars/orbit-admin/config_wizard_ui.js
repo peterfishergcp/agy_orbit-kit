@@ -84,7 +84,7 @@
         }
       ),
       packs: Object.assign(
-        { releaseTag: 'orbit-v1.0.0', upstreamRepo: 'peterfishergcp/agy_orbit-kit', releaseBaseUrl: '', verticalPacks: ['orbit-pack-gov'], adminEnabled: false, recommendedCompanionPlugins: ['google-cloud-developer'] },
+        { releaseTag: 'orbit-v1.0.1', upstreamRepo: 'peterfishergcp/agy_orbit-kit', releaseBaseUrl: '', verticalPacks: ['orbit-pack-gov'], adminEnabled: false, recommendedCompanionPlugins: ['google-cloud-developer'] },
         c.packs || {},
         {
           verticalPacks: Array.isArray(c.packs && c.packs.verticalPacks) ? [...c.packs.verticalPacks] : ['orbit-pack-gov'],
@@ -260,9 +260,9 @@
       return el('div', null, [
         field('Optional Layer 2 Vertical Packs', 'Layer 1 Core (34 builder skills) is always included.', el('div', { className: 'wiz-stack' }, packChecks)),
         el('div', { className: 'wiz-grid' }, [
-          field('Pinned Release Tag (Pilot / Fleet Ring)', 'Bump this tag in MDM (e.g. Pilot ring first -> Fleet) to upgrade laptops cleanly.', textInput(draft.packs.releaseTag, 'orbit-v1.0.0', (v) => { draft.packs.releaseTag = v.trim(); })),
+          field('Pinned Release Tag (Pilot / Fleet Ring)', 'Bump this tag in MDM (e.g. Pilot ring first -> Fleet) to upgrade laptops cleanly.', textInput(draft.packs.releaseTag, 'orbit-v1.0.1', (v) => { draft.packs.releaseTag = v.trim(); })),
           field('Upstream Orbit Kit Repo (owner/repo)', 'Default upstream GitHub repo for /ob-update SHA-256 sync (e.g. peterfishergcp/agy_orbit-kit).', textInput(draft.packs.upstreamRepo, 'peterfishergcp/agy_orbit-kit', (v) => { draft.packs.upstreamRepo = v.trim(); })),
-          field('Optional Internal Release Mirror URL (HTTPS)', 'Overrides raw.githubusercontent.com for firewalled agencies mirroring tagged releases internally.', textInput(draft.packs.releaseBaseUrl, 'https://artifacts.agency.example.gov/orbit-kit/orbit-v1.0.0', (v) => { draft.packs.releaseBaseUrl = v.trim(); })),
+          field('Optional Internal Release Mirror URL (HTTPS)', 'Overrides raw.githubusercontent.com for firewalled agencies mirroring tagged releases internally.', textInput(draft.packs.releaseBaseUrl, 'https://artifacts.agency.example.gov/orbit-kit/orbit-v1.0.1', (v) => { draft.packs.releaseBaseUrl = v.trim(); })),
           field('Bulletin Cadence', 'Display-only tips shown in Orbit Hub (zero executable remote prompts).', cadSel),
           field('Optional Bulletin HTTPS Feed URL', 'Leave blank to use mirror mwf-bulletin.json or bundled offline M-W-F schedule.', textInput(draft.bulletins.feedUrl, 'https://raw.githubusercontent.com/.../mwf-bulletin.json', (v) => { draft.bulletins.feedUrl = v.trim(); })),
           field('Monthly Cloud Floor ($ USD)', 'Used by the Orbit Admin Tokenomics estimator.', textInput(String(draft.guardrails.monthlyCloudFloorUsd), '1500', (v) => { draft.guardrails.monthlyCloudFloorUsd = Math.max(0, Number(v) || 0); })),

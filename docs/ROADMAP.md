@@ -1,6 +1,6 @@
 # Rollout Roadmap & Coexistence Notes
 
-## Wave 1 - Standalone Local & Tier A MDM Rollout (`orbit-v1.0.0`)
+## Wave 1 - Standalone Local & Tier A MDM Rollout (`orbit-v1.0.1`)
 - Layer 1 Core (`orbit-layer1-core.zip`, 6 plugins, 34 skills) + selectable Layer 2 packs (`gov`, `higher-ed`, `admin`).
 - Layer 3 `agency-config.json` deployed read-only via Microsoft Intune, Windows GPO, or macOS Jamf.
 - Bundled offline display-only M-W-F enablement schedule (Monday `/ob-sheets-pro`, Wednesday `/grill-me`, Friday `gcloud` CLI install).
