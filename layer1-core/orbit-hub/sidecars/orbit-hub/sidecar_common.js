@@ -651,6 +651,35 @@
     ]);
   }
 
+  async function copyText(text, successMsg) {
+    const str = String(text || '');
+    if (!str) return false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(str);
+        showToast(successMsg || 'Copied to clipboard.');
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.setAttribute('readonly', 'true');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      if (typeof ta.select === 'function') ta.select();
+      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+      ta.remove();
+      if (ok) {
+        showToast(successMsg || 'Copied to clipboard.');
+        return true;
+      }
+    } catch {}
+    showToast('Copy from card: ' + str.slice(0, 80));
+    return false;
+  }
+
   window.OrbitUI = {
     el,
     svgEl,
@@ -661,6 +690,7 @@
     buildSearchIcon,
     buildSparkleIcon,
     showToast,
+    copyText,
     isSidebarMode,
     applyAgencyBrand,
     applyAgencyPill,
