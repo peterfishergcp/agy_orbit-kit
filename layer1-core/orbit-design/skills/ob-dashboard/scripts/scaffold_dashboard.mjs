@@ -7,8 +7,8 @@
  * 2. `dashboard-standalone.html` — a 100% self-contained single-file HTML bundle (inlining CSS, JS, config, and snapshot)
  *    so the agent can write it directly to `<appDataDir>/brain/<conversation-id>/` with `ArtifactMetadata: { UserFacing: true }`
  *    for instant rendered visual preview inside Antigravity (never showing raw HTML code!).
- * 3. Registers the dashboard in `~/.gemini/config/plugin_data/orbit-design/deliverables.json` so the built-in
- *    `agy-design-preview` sidecar (`http://127.0.0.1:4175`) can serve and launch it with 1 click and zero terminal prompts.
+ * 3. Mirrors `dashboard-standalone.html` into `~/.gemini/antigravity/plugin_data/orbit-kit/deliverables/` and registers
+ *    it in `~/.gemini/config/plugin_data/orbit-design/deliverables.json` so **Orbit Preview** discovers it immediately.
  */
 
 import crypto from 'node:crypto';
@@ -76,6 +76,57 @@ function buildStandaloneHtml(rawHtml, cssText, jsText, hydratedPayload, titleTex
   return out;
 }
 
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+
+function loadLayer3AgencyBrand() {
+  const home = os.homedir();
+  const candidates = [
+    process.env.ORBIT_AGENCY_CONFIG || '',
+    '/etc/orbit-kit/agency-config.json',
+    path.join(home, '.gemini', 'antigravity', 'plugin_data', 'orbit-kit', 'agency-config.json'),
+    path.join(home, '.gemini', 'config', 'plugin_data', 'orbit-kit', 'agency-config.json'),
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p) || fs.lstatSync(p).isSymbolicLink()) continue;
+      const raw = JSON.parse(fs.readFileSync(p, 'utf-8').replace(/^\uFEFF/, ''));
+      const org = (raw && raw.org && typeof raw.org === 'object') ? raw.org : (raw && raw.agency && typeof raw.agency === 'object' ? raw.agency : {});
+      const brand = raw && raw.brand && typeof raw.brand === 'object' ? raw.brand : {};
+      const pickHex = (...vals) => {
+        for (const v of vals) {
+          if (HEX_COLOR_RE.test(String(v || ''))) return String(v);
+        }
+        return '';
+      };
+      return {
+        displayName: String(org.displayName || '').trim(),
+        shortPrefix: String(org.shortPrefix || '').trim(),
+        primary: pickHex(brand.primaryHex, brand.primary),
+        accent: pickHex(brand.goldHex, brand.accent),
+        secondary: pickHex(brand.rustHex, brand.secondary),
+      };
+    } catch {}
+  }
+  return null;
+}
+
+function mirrorToOrbitDeliverables(standalonePath, title) {
+  try {
+    const delivDir = path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'orbit-kit', 'deliverables');
+    fs.mkdirSync(delivDir, { recursive: true, mode: 0o700 });
+    const slug = String(title || 'orbit-dashboard')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'orbit-dashboard';
+    const dest = path.join(delivDir, `${slug}-dashboard.html`);
+    fs.copyFileSync(standalonePath, dest);
+    return dest;
+  } catch {
+    return '';
+  }
+}
+
 function registerDeliverable(targetDir, title, subtitle) {
   try {
     const dataDir = path.join(os.homedir(), '.gemini', 'config', 'plugin_data', 'orbit-design');
@@ -94,7 +145,7 @@ function registerDeliverable(targetDir, title, subtitle) {
     const entry = {
       id,
       kind: 'dashboard',
-      title: title || 'AGY Executive Dashboard',
+      title: title || 'Orbit Executive Dashboard',
       subtitle: subtitle || 'Interactive Dashboard Studio (Customize Layout enabled)',
       dirPath: targetDir,
       htmlPath: path.join(targetDir, 'index.html'),
@@ -129,7 +180,23 @@ function main() {
 
   const configDest = path.join(target, 'dashboard.config.json');
   if ((!fs.existsSync(configDest) || force) && !syncOnly) {
-    fs.writeFileSync(configDest, JSON.stringify(bundle.config, null, 2) + '\n', 'utf-8');
+    const seededConfig = JSON.parse(JSON.stringify(bundle.config));
+    const l3 = loadLayer3AgencyBrand();
+    if (l3) {
+      seededConfig.commandCenter = seededConfig.commandCenter || {};
+      if (l3.displayName) seededConfig.commandCenter.sealSubtitle = l3.displayName;
+      if (l3.shortPrefix) {
+        seededConfig.commandCenter.sealBadge = l3.shortPrefix.slice(0, 8).toUpperCase();
+        seededConfig.eyebrow = `${l3.shortPrefix.toUpperCase()} · EXECUTIVE OPERATIONS`;
+      }
+      if (l3.primary || l3.accent || l3.secondary) {
+        seededConfig.theme = seededConfig.theme || {};
+        if (l3.primary) seededConfig.theme.primary = l3.primary;
+        if (l3.accent) seededConfig.theme.accent = l3.accent;
+        if (l3.secondary) seededConfig.theme.secondary = l3.secondary;
+      }
+    }
+    fs.writeFileSync(configDest, JSON.stringify(seededConfig, null, 2) + '\n', 'utf-8');
   }
   const activeConfig = JSON.parse(fs.readFileSync(configDest, 'utf-8'));
 
@@ -164,10 +231,11 @@ function main() {
     cssText,
     jsText,
     hydratedPayload,
-    activeConfig.title || 'AGY Dashboard Studio'
+    activeConfig.title || 'Orbit Dashboard Studio'
   );
   const standalonePath = path.join(target, 'dashboard-standalone.html');
   fs.writeFileSync(standalonePath, standaloneHtml, 'utf-8');
+  const mirroredPath = mirrorToOrbitDeliverables(standalonePath, activeConfig.title);
 
   if (!syncOnly) {
     fs.copyFileSync(
@@ -194,8 +262,9 @@ function main() {
 
   registerDeliverable(target, activeConfig.title, activeConfig.subtitle);
 
-  console.log(`Scaffolded AGY Dashboard (${template}) into ${target}`);
+  console.log(`Scaffolded Orbit Dashboard (${template}) into ${target}`);
   console.log(`STANDALONE_ARTIFACT_HTML=${standalonePath}`);
+  if (mirroredPath) console.log(`ORBIT_PREVIEW_MIRROR=${mirroredPath}`);
   console.log('NOTE: Write STANDALONE_ARTIFACT_HTML directly to the Conversation Artifact Directory (<appDataDir>/brain/<conversation-id>/<name>_dashboard_preview.html) with ArtifactMetadata: { UserFacing: true }. Do NOT create 127.0.0.1 .url.json artifacts.');
 }
 

@@ -52,7 +52,7 @@ function lstatSafe(p) {
   }
 }
 
-function runGcloudSafe(args, timeoutMs = 4500) {
+function runGcloudSafe(args, timeoutMs = 12000) {
   return new Promise((resolve) => {
     if (!process.env.PATH || !process.env.PATH.trim()) {
       resolve('');
@@ -456,7 +456,56 @@ async function runProjectReadOnlyBq(projectId, accessToken, sql, windowDays) {
   }
 }
 
-export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
+const BQ_DATASET_RE = /^[A-Za-z0-9_]{1,128}$/;
+
+async function discoverTraceDataset(cleanProj, accessToken, preferredDataset = '') {
+  const encProj = encodeURIComponent(cleanProj);
+  const candidates = [];
+  const pushUnique = (id) => {
+    const clean = String(id || '').trim();
+    if (clean && BQ_DATASET_RE.test(clean) && !candidates.includes(clean)) candidates.push(clean);
+  };
+  pushUnique(preferredDataset);
+  pushUnique('trace_link');
+
+  // Fast-path check on preferred / default trace_link first
+  for (const dsId of candidates) {
+    const chk = await gcpGetJson(
+      `https://bigquery.googleapis.com/bigquery/v2/projects/${encProj}/datasets/${encodeURIComponent(dsId)}/tables/_AllSpans`,
+      accessToken,
+      cleanProj
+    );
+    if (chk.ok) return { found: true, dataset: dsId };
+  }
+
+  // Fallback discovery: list project BigQuery datasets and probe likely Log Analytics links
+  const dsListRes = await gcpGetJson(
+    `https://bigquery.googleapis.com/bigquery/v2/projects/${encProj}/datasets?maxResults=60`,
+    accessToken,
+    cleanProj
+  );
+  if (dsListRes.ok && Array.isArray(dsListRes.data.datasets)) {
+    const extra = dsListRes.data.datasets
+      .map((d) => String((d && d.datasetReference && d.datasetReference.datasetId) || ''))
+      .filter((id) => id && BQ_DATASET_RE.test(id) && !candidates.includes(id));
+    // Prioritize datasets whose names look like trace/log analytics links
+    extra.sort((a, b) => {
+      const score = (s) => (/trace|span|otel|log|analytics|default/i.test(s) ? 0 : 1);
+      return score(a) - score(b) || a.localeCompare(b);
+    });
+    for (const dsId of extra.slice(0, 10)) {
+      const chk = await gcpGetJson(
+        `https://bigquery.googleapis.com/bigquery/v2/projects/${encProj}/datasets/${encodeURIComponent(dsId)}/tables/_AllSpans`,
+        accessToken,
+        cleanProj
+      );
+      if (chk.ok) return { found: true, dataset: dsId };
+    }
+  }
+  return { found: false, dataset: candidates[0] || 'trace_link' };
+}
+
+export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opts = {}) {
   const cleanProj = String(projectId || '').trim();
   if (!PROJECT_ID_RE.test(cleanProj)) {
     return { ok: false, status: 400, error: 'Valid GCP projectId is required.' };
@@ -472,6 +521,10 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
   }
 
   const encProj = encodeURIComponent(cleanProj);
+  const preferredTraceDs = String((opts && opts.traceDataset) || '').trim();
+  const traceDiscovery = await discoverTraceDataset(cleanProj, auth.token, preferredTraceDs);
+  const traceDataset = traceDiscovery.dataset;
+
   const summarySql =
     `SELECT COUNT(*) AS total_spans, ` +
     `COUNTIF(STARTS_WITH(name, 'generate_content')) AS llm_spans, ` +
@@ -479,23 +532,24 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
     `COUNTIF(STARTS_WITH(name, 'invoke_connector')) AS connector_spans, ` +
     `COUNTIF(STARTS_WITH(name, 'execute_tool')) AS tool_spans, ` +
     `COUNTIF(CONTAINS_SUBSTR(LOWER(name), 'mcp')) AS mcp_spans ` +
-    `FROM \`${cleanProj}.trace_link._AllSpans\` ` +
+    `FROM \`${cleanProj}.${traceDataset}._AllSpans\` ` +
     `WHERE start_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL @windowDays DAY)`;
   const topOpsSql =
     `SELECT name, COUNT(*) AS span_count ` +
-    `FROM \`${cleanProj}.trace_link._AllSpans\` ` +
+    `FROM \`${cleanProj}.${traceDataset}._AllSpans\` ` +
     `WHERE start_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL @windowDays DAY) ` +
     `GROUP BY name ORDER BY span_count DESC LIMIT 12`;
 
-  const [dsRes, engRes, ulRes, lcRes, billRes, runRes, bqSumRes, bqTopRes] = await Promise.all([
+  const [dsRes, engRes, ulRes, lcRes, billRes, runRes, iamRes, bqSumRes, bqTopRes] = await Promise.all([
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/collections/default_collection/dataStores?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/collections/default_collection/engines?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/userStores/default_user_store/userLicenses?pageSize=200`, auth.token, cleanProj),
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/licenseConfigs?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://cloudbilling.googleapis.com/v1/projects/${encProj}/billingInfo`, auth.token, cleanProj),
     gcpGetJson(`https://run.googleapis.com/v2/projects/${encProj}/locations/-/services?pageSize=100`, auth.token, cleanProj),
-    runProjectReadOnlyBq(cleanProj, auth.token, summarySql, days),
-    runProjectReadOnlyBq(cleanProj, auth.token, topOpsSql, days),
+    gcpPostJson(`https://cloudresourcemanager.googleapis.com/v1/projects/${encProj}:getIamPolicy`, auth.token, cleanProj, { options: { requestedPolicyVersion: 3 } }),
+    traceDiscovery.found ? runProjectReadOnlyBq(cleanProj, auth.token, summarySql, days) : Promise.resolve({ ok: false, error: `No linked Log Analytics _AllSpans dataset found on ${cleanProj}. Link _Trace to BigQuery to enable OTel span telemetry.`, rows: [] }),
+    traceDiscovery.found ? runProjectReadOnlyBq(cleanProj, auth.token, topOpsSql, days) : Promise.resolve({ ok: false, error: '', rows: [] }),
   ]);
 
   const nowMs = Date.now();
@@ -613,9 +667,23 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
       }))
     : [];
 
-  // 5. Billing Info
+  // 5. Billing & IAM Policy Hygiene
   const billingEnabled = Boolean(billRes.ok && billRes.data.billingEnabled);
   const billingAccount = billRes.ok ? String(billRes.data.billingAccountName || '').replace(/^billingAccounts\//, '') : '';
+
+  const iamBindings = iamRes && iamRes.ok && Array.isArray(iamRes.data.bindings) ? iamRes.data.bindings : [];
+  let ownerCount = 0;
+  let editorCount = 0;
+  let publicBindings = 0;
+  for (const b of iamBindings) {
+    const members = Array.isArray(b && b.members) ? b.members : [];
+    if (b.role === 'roles/owner') ownerCount += members.length;
+    if (b.role === 'roles/editor') editorCount += members.length;
+    for (const m of members) {
+      if (m === 'allUsers' || m === 'allAuthenticatedUsers') publicBindings++;
+    }
+  }
+  const primitiveBindings = ownerCount + editorCount;
 
   const activationPct = provisionedSeats > 0 ? Number(((assignedSeats / provisionedSeats) * 100).toFixed(1)) : 0;
   const activationBlocker = provisionedSeats > 1000 && activationPct < 10;
@@ -628,8 +696,10 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
     sources: {
       discoveryEngine: dsRes.ok || engRes.ok || ulRes.ok || lcRes.ok,
       cloudRun: runRes.ok,
+      iamPolicy: Boolean(iamRes && iamRes.ok),
       billing: billRes.ok,
       traceBigQuery: devtoolsAvailable,
+      traceDataset,
     },
     sections: {
       adoption: {
@@ -650,7 +720,8 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
       },
       devtools: {
         available: devtoolsAvailable,
-        error: bqSumRes.ok ? '' : bqSumRes.error || 'trace_link._AllSpans not linked on this project',
+        dataset: traceDataset,
+        error: bqSumRes.ok ? '' : bqSumRes.error || `${traceDataset}._AllSpans not linked on this project`,
         windowDays: days,
         totalOtelSpans,
         llmSpans,
@@ -696,6 +767,11 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30) {
         iapEnabledCount,
         dedicatedSaCount: services.length - defaultComputeSaCount,
         defaultComputeSaCount,
+        iamAvailable: Boolean(iamRes && iamRes.ok),
+        ownerCount,
+        editorCount,
+        primitiveBindings,
+        publicBindings,
       },
     },
   };
@@ -1031,6 +1107,66 @@ export async function fetchSandboxFleet(projectId, windowHours = 24) {
       message: msg.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) || '(structured event)',
     };
   });
+
+  // 5b. Correlate Last Park Reason + Schedule IAM Readiness per Sandbox Instance
+  const lastParkByInst = new Map();
+  for (const ev of auditEvents) {
+    if (ev.stream === 'lifecycle' && ev.instanceId && ev.instanceId !== '--' && !lastParkByInst.has(ev.instanceId)) {
+      if (/powering off|idle|stop|park/i.test(ev.message)) {
+        lastParkByInst.set(ev.instanceId, { reason: ev.message, at: ev.timestamp });
+      }
+    }
+  }
+  const hasStopRole = (bindings) =>
+    Array.isArray(bindings) &&
+    bindings.some(
+      (b) =>
+        Array.isArray(b && b.members) &&
+        b.members.some((m) => /@compute-system\.iam\.gserviceaccount\.com$/i.test(String(m || ''))) &&
+        /roles\/(compute\.instanceAdmin|compute\.admin|editor|owner)|custom/i.test(String(b.role || ''))
+    );
+
+  const scheduledVms = instances.filter((vm) => vm.posture.hasSchedule && vm.zone && vm.name);
+  let projIamBindingsForSched = null;
+  if (scheduledVms.length > 0) {
+    const [projIamRes, ...instIamResults] = await Promise.all([
+      gcpPostJson(`https://cloudresourcemanager.googleapis.com/v1/projects/${encProj}:getIamPolicy`, auth.token, cleanProj, {
+        options: { requestedPolicyVersion: 3 },
+      }),
+      ...scheduledVms.map((vm) =>
+        gcpGetJson(
+          `https://compute.googleapis.com/compute/v1/projects/${encProj}/zones/${encodeURIComponent(vm.zone)}/instances/${encodeURIComponent(vm.name)}/getIamPolicy`,
+          auth.token,
+          cleanProj
+        )
+      ),
+    ]);
+    projIamBindingsForSched = projIamRes && projIamRes.ok ? projIamRes.data.bindings : [];
+    const projReady = hasStopRole(projIamBindingsForSched);
+    scheduledVms.forEach((vm, idx) => {
+      const iRes = instIamResults[idx];
+      const instReady = Boolean(iRes && iRes.ok && hasStopRole(iRes.data && iRes.data.bindings));
+      vm.posture.scheduleIamReady = projReady || instReady;
+    });
+  }
+  for (const vm of instances) {
+    const pk = lastParkByInst.get(vm.id);
+    if (pk) {
+      vm.lastParkReason = pk.reason;
+      vm.lastParkAt = pk.at;
+    } else if (vm.status !== 'RUNNING' && vm.lastStopAt) {
+      vm.lastParkReason = 'Stopped at ' + vm.lastStopAt + ' UTC';
+      vm.lastParkAt = vm.lastStopAt;
+    } else {
+      vm.lastParkReason = '';
+      vm.lastParkAt = '';
+    }
+  }
+  for (const sc of schedules) {
+    const attachedTo = instances.filter((vm) => vm.schedules.some((s) => s.name === sc.name));
+    sc.attachedCount = attachedTo.length;
+    sc.iamReady = attachedTo.length > 0 ? attachedTo.every((vm) => vm.posture.scheduleIamReady === true) : null;
+  }
 
   // 6. Aggregate Cloud NAT Top Outbound Destinations
   const natEntries = natLogRes.ok && Array.isArray(natLogRes.data.entries) ? natLogRes.data.entries : [];

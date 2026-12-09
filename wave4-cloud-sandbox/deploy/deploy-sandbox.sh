@@ -186,10 +186,11 @@ EOF
   if [ -n "$STOP_SCHEDULE" ]; then
     cat <<EOF
 
-[Optional] Attach native GCE Instance Schedule (${SCHEDULE_NAME}):
+[Optional] Attach native GCE Instance Schedule (${SCHEDULE_NAME}) + instance-scoped stop IAM binding:
   gcloud compute resource-policies create instance-schedule ${SCHEDULE_NAME} --project=${PROJECT_ID} --region=${REGION} --vm-stop-schedule="${STOP_SCHEDULE}" --timezone="${SCHEDULE_TIMEZONE}" --description="Orbit Wave 4 daily auto-stop cost guard" --quiet
   gcloud compute instances add-resource-policies ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --resource-policies=${SCHEDULE_NAME} --quiet
-  # Note: Ensure Compute Engine system SA (service-<PROJECT_NUMBER>@compute-system.iam.gserviceaccount.com) has compute.instances.stop on the VM.
+  PROJECT_NUMBER=\$(gcloud projects describe ${PROJECT_ID} --format="value(projectNumber)" --quiet)
+  gcloud compute instances add-iam-policy-binding ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --member="serviceAccount:service-\${PROJECT_NUMBER}@compute-system.iam.gserviceaccount.com" --role="roles/compute.instanceAdmin.v1" --quiet
 EOF
   fi
   cat <<EOF
@@ -208,6 +209,13 @@ fi
 
 if [ "$MODE" = "teardown" ]; then
   echo "=== Tearing down Orbit Wave 4 Cloud Sandbox in ${PROJECT_ID} ==="
+  PROJ_NUM_TD="$(gcloud projects describe "${PROJECT_ID}" --format="value(projectNumber)" --quiet 2>/dev/null || true)"
+  if [ -n "$PROJ_NUM_TD" ]; then
+    gcloud compute instances remove-iam-policy-binding "${VM_NAME}" \
+      --project="${PROJECT_ID}" --zone="${ZONE}" \
+      --member="serviceAccount:service-${PROJ_NUM_TD}@compute-system.iam.gserviceaccount.com" \
+      --role="roles/compute.instanceAdmin.v1" --quiet >/dev/null 2>&1 || true
+  fi
   gcloud compute instances remove-resource-policies "${VM_NAME}" --resource-policies="${SCHEDULE_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1 || true
   gcloud compute instances delete "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" --quiet || true
   gcloud compute resource-policies delete "${SCHEDULE_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1 || true
@@ -362,6 +370,16 @@ if [ -n "$STOP_SCHEDULE" ]; then
       --zone="${ZONE}" \
       --resource-policies="${SCHEDULE_NAME}" \
       --quiet
+  fi
+  PROJ_NUM="$(gcloud projects describe "${PROJECT_ID}" --format="value(projectNumber)" --quiet 2>/dev/null || true)"
+  if [ -n "$PROJ_NUM" ]; then
+    gcloud compute instances add-iam-policy-binding "${VM_NAME}" \
+      --project="${PROJECT_ID}" \
+      --zone="${ZONE}" \
+      --member="serviceAccount:service-${PROJ_NUM}@compute-system.iam.gserviceaccount.com" \
+      --role="roles/compute.instanceAdmin.v1" \
+      --quiet >/dev/null
+    echo "Granted instance-scoped compute.instanceAdmin.v1 on ${VM_NAME} to service-${PROJ_NUM}@compute-system.iam.gserviceaccount.com."
   fi
   echo "Attached Compute Engine Instance Schedule '${SCHEDULE_NAME}' (${STOP_SCHEDULE} ${SCHEDULE_TIMEZONE}) to ${VM_NAME}."
 fi

@@ -80,7 +80,7 @@ function parseArgs(argv) {
     else if (a === '--sync-agency') opts.syncAgency = true;
     else if (a === '-h' || a === '--help') {
       console.log(
-        'Usage: node incremental-sync.mjs [--repo <owner/repo>] [--ref orbit-v1.1.0] ' +
+        'Usage: node incremental-sync.mjs [--repo <owner/repo>] [--ref orbit-v1.1.1] ' +
           '[--release-base-url https://mirror.agency.gov/orbit] [--plugins orbit-hub,...] ' +
           '[--skill <slug>] [--sync-agency] [--sync-bulletin] [--dry-run]'
       );
@@ -213,7 +213,7 @@ async function main() {
   }
 
   const effectiveRepo = opts.repo || cfgPacks.upstreamRepo || '';
-  const effectiveRef = opts.ref || cfgPacks.releaseTag || 'orbit-v1.1.0';
+  const effectiveRef = opts.ref || cfgPacks.releaseTag || 'orbit-v1.1.1';
   const effectiveReleaseBase = validateMirrorBaseUrl(opts.releaseBaseUrl || cfgPacks.releaseBaseUrl || '');
 
   // Allow agency-only or bulletin-only sync runs when no upstream core repo/mirror is set

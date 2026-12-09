@@ -252,6 +252,32 @@ export function discoverDeliverables() {
     }
   }
 
+  // 4. Bounded depth-2 ~/workspace fallback (catches Wave 4 Cloud Sandbox & desktop workspace deliverables)
+  if (process.env.ANTIGRAVITY_BRAIN_ISOLATED !== '1') {
+    const wsDir = path.join(os.homedir(), 'workspace');
+    if (isNonSymlinkDir(wsDir)) {
+      try {
+        const realWs = fs.realpathSync(wsDir);
+        const topEntries = fs.readdirSync(realWs, { withFileTypes: true }).slice(0, 60);
+        for (const ent of topEntries) {
+          if (ent.isSymbolicLink() || ent.name.startsWith('.') || ent.name === 'node_modules') continue;
+          const p = path.join(realWs, ent.name);
+          if (ent.isFile() && ent.name.toLowerCase().endsWith('.html')) {
+            addFile(p, 'Workspace', 'workspace', realWs);
+          } else if (ent.isDirectory()) {
+            try {
+              for (const sub of fs.readdirSync(p, { withFileTypes: true }).slice(0, 40)) {
+                if (sub.isFile() && !sub.isSymbolicLink() && SCRATCH_HTML_RE.test(sub.name)) {
+                  addFile(path.join(p, sub.name), 'Workspace', `workspace/${ent.name}`, realWs);
+                }
+              }
+            } catch {}
+          }
+        }
+      } catch {}
+    }
+  }
+
   const list = Array.from(byPath.values())
     .sort((a, b) => b.updatedIso.localeCompare(a.updatedIso))
     .slice(0, MAX_ITEMS);

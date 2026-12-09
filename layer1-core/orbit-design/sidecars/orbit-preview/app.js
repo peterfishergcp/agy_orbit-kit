@@ -65,7 +65,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · ' + files.length + ' HTML artifact' + (files.length === 1 ? '' : 's') + ' indexed';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.1.0');
+    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.1.1');
     if (files.length > 0 && (!selectedId || !files.some((f) => f.id === selectedId))) {
       await selectArtifact(files[0]);
       return;
@@ -312,6 +312,21 @@
     await loadState();
     UI.showToast('Refreshed artifact index.');
   });
+
+  let lastAutoRefreshMs = Date.now();
+  const maybeAutoRefresh = () => {
+    if (document.visibilityState && document.visibilityState !== 'visible') return;
+    const now = Date.now();
+    if (now - lastAutoRefreshMs < 4000) return;
+    lastAutoRefreshMs = now;
+    loadState();
+  };
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', maybeAutoRefresh);
+  }
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', maybeAutoRefresh);
+  }
 
   loadState();
 })();

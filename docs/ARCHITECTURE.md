@@ -48,8 +48,8 @@ Orbit Kit separates software updates, agency policy, approved custom skills, and
 | **4. Tier B Agency Hub Container** | Cloud Run Node service (`tier-b-agency-hub/`) | In-place dry-run-by-default `tier-b-agency-hub/deploy/upgrade-hub.sh` (preserves GCS state bucket and all env vars, prints 1-line traffic rollback) | **Orbit Admin -> Approvals** checks `/api/me` `hubVersion` against local `suiteVersion` and flags version skew |
 
 ### Recommended Two-Ring MDM Upgrade Flow
-1. **Ring 1 (IT Pilot Group - 5 to 20 users):** Push `packs.releaseTag: "orbit-v1.1.0"` via MDM `agency-config.json` to pilot devices. Pilot laptops pull the tagged release via `/ob-update` (or weekly automation), verify sidecar reload and approved skills sync, and validate against the upgraded Tier B Hub container.
-2. **Ring 2 (Agency Fleet):** After 48-72 hours with clean telemetry and zero blockers, update the fleet MDM `agency-config.json` to `packs.releaseTag: "orbit-v1.1.0"`. Fleet laptops converge automatically on their next scheduled refresh without reinstalling plugins or touching personal skills/memory.
+1. **Ring 1 (IT Pilot Group - 5 to 20 users):** Push `packs.releaseTag: "orbit-v1.1.1"` via MDM `agency-config.json` to pilot devices. Pilot laptops pull the tagged release via `/ob-update` (or weekly automation), verify sidecar reload and approved skills sync, and validate against the upgraded Tier B Hub container.
+2. **Ring 2 (Agency Fleet):** After 48-72 hours with clean telemetry and zero blockers, update the fleet MDM `agency-config.json` to `packs.releaseTag: "orbit-v1.1.1"`. Fleet laptops converge automatically on their next scheduled refresh without reinstalling plugins or touching personal skills/memory.
 3. **Instant Rollback:** Pin `packs.releaseTag` back to the prior `orbit-vX.Y.Z` tag for laptops, and shift Cloud Run traffic back to the prior revision (`gcloud run services update-traffic ... --to-revisions <PREV>=100`) for the Tier B Hub.
 
 ## 6. Automated Release Gates (`scripts/verify-gates.mjs`)
