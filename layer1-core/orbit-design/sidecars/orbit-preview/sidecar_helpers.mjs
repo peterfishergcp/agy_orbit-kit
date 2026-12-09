@@ -11,8 +11,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const SUITE_VERSION = '1.2.0';
-export const RELEASE_TAG = 'orbit-v1.2.0';
+export const SUITE_VERSION = '1.2.1';
+export const RELEASE_TAG = 'orbit-v1.2.1';
 export const PROVENANCE = Object.freeze({ creator: 'Peter Fisher', watermarkId: 'PF-ORBIT-KIT', repository: 'github.com/peterfishergcp/agy_orbit-kit' });
 export const SAFE_SLUG_RE = /^[a-z0-9][a-z0-9_-]{1,62}$/;
 export const LAYER1_PLUGINS = new Set([

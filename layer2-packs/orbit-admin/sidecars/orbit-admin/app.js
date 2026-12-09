@@ -365,7 +365,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.2.0');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.2.1');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -1084,9 +1084,10 @@
       render();
     });
 
-    const dsRows = filtered.slice(0, 50).map((s) =>
+    const dsRows = filtered.slice(0, 60).map((s) =>
       el('tr', null, [
         el('td', { text: s.displayName }),
+        el('td', null, [el('span', { className: s.location === 'us' ? 'pill pill-gold' : 'pill pill-soft', text: s.location || 'global' })]),
         el('td', { text: s.id }),
         el('td', { text: s.engines }),
         el('td', { text: s.solutions || s.vertical }),
@@ -1094,6 +1095,11 @@
         el('td', { text: s.createdAt || '--' }),
       ])
     );
+
+    const dsLocText =
+      Array.isArray(ds.locations) && ds.locations.length > 0
+        ? 'locations/' + ds.locations.join(' + ') + '/default_collection'
+        : 'locations/global + us/default_collection';
 
     return el('div', { className: 'card' }, [
       el('div', { className: 'card-row' }, [
@@ -1105,12 +1111,12 @@
         el('div', { className: 'tele-kpi-card' }, [
           el('div', { className: 'tele-kpi-label', text: 'Total Data Stores' }),
           el('div', { className: 'tele-kpi-val', text: fmtExact(ds.totalDataStores || 0) }),
-          el('div', { className: 'tele-kpi-sub', text: 'locations/global/default_collection' }),
+          el('div', { className: 'tele-kpi-sub', text: dsLocText }),
         ]),
         el('div', { className: 'tele-kpi-card tele-kpi-gold' }, [
           el('div', { className: 'tele-kpi-label', text: 'Connected Engines' }),
           el('div', { className: 'tele-kpi-val', text: fmtExact(ds.engineCount || 0) }),
-          el('div', { className: 'tele-kpi-sub', text: 'Search & Assistant apps' }),
+          el('div', { className: 'tele-kpi-sub', text: 'Search & Assistant apps (global + us)' }),
         ]),
         el('div', { className: 'tele-kpi-card tele-kpi-green' }, [
           el('div', { className: 'tele-kpi-label', text: 'SDP Policy Configured' }),
@@ -1124,6 +1130,7 @@
             el('thead', null, [
               el('tr', null, [
                 el('th', { text: 'Display Name' }),
+                el('th', { text: 'Location' }),
                 el('th', { text: 'Data Store ID' }),
                 el('th', { text: 'Connected Engine(s)' }),
                 el('th', { text: 'Solution' }),
@@ -1435,8 +1442,11 @@
     if (projectDashState.data && projectDashState.data.sources) {
       const src = projectDashState.data.sources;
       const traceDs = src.traceDataset || 'trace_link';
+      const deLocs = Array.isArray(src.discoveryEngineLocations) && src.discoveryEngineLocations.length > 0
+        ? ' (' + src.discoveryEngineLocations.join(' + ') + ')'
+        : '';
       const sourcePills = [
-        el('span', { className: src.discoveryEngine ? 'pill pill-ok' : 'pill pill-gold', text: (src.discoveryEngine ? 'Live: ' : 'Setup: ') + 'Discovery Engine' }),
+        el('span', { className: src.discoveryEngine ? 'pill pill-ok' : 'pill pill-gold', text: (src.discoveryEngine ? 'Live: ' : 'Setup: ') + 'Discovery Engine' + deLocs }),
         el('span', { className: src.cloudRun ? 'pill pill-ok' : 'pill pill-gold', text: (src.cloudRun ? 'Live: ' : 'Setup: ') + 'Cloud Run' }),
         el('span', { className: src.iamPolicy ? 'pill pill-ok' : 'pill pill-gold', text: (src.iamPolicy ? 'Live: ' : 'Setup: ') + 'IAM Policy' }),
         el('span', { className: src.traceBigQuery ? 'pill pill-ok' : 'pill pill-gold', text: (src.traceBigQuery ? 'Live: ' : 'Setup: ') + traceDs + '._AllSpans' }),
@@ -2869,7 +2879,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.2.0') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.2.1') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -2968,7 +2978,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.2.0' }),
+                    el('td', { text: s.version || '1.2.1' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3180,7 +3190,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.2.0';
+    const localSuiteVer = (state && state.suiteVersion) || '1.2.1';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3194,7 +3204,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.2.0') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.2.1') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
