@@ -76,7 +76,7 @@ function matchLiveSkills(pool, query) {
     .map((x) => x.skill);
 }
 
-function buildState() {
+export function buildState() {
   const agency = loadAgencyConfig({ configDir: getConfigRoot() });
   return {
     ok: true,

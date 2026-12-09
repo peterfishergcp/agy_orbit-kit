@@ -6,15 +6,16 @@
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.0.0';
-const EXPECTED_TAG = 'orbit-v1.0.0';
+const EXPECTED_VERSION = '1.0.1';
+const EXPECTED_TAG = 'orbit-v1.0.1';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -549,7 +550,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
     }
 
     // Verify smart version-aware Refresh reload trigger
-    currentServerVersion = '1.0.1';
+    currentServerVersion = '1.0.2';
     document.getElementById('btn-refresh').click();
     await flushMicrotasks();
     if (events.reload < 1) {
@@ -558,7 +559,53 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
 
     verifiedSummary.push(`${sc.name}(${clicked} CTAs)`);
   }
-  return verifiedSummary.join(', ');
+
+  // Real Node execution of buildState() across all 4 sidecar main.mjs modules + YAML folded-scalar check
+  const stubUrl = 'orbit-stub:///sidecar_sdk';
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'sidecar_sdk') return { shortCircuit: true, url: stubUrl };
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+      if (url === stubUrl) {
+        return {
+          shortCircuit: true,
+          format: 'module',
+          source: 'export class SidecarApp { page() {} api() {} async run() {} }\nexport class Response { constructor(body, opts) { this.body = body; this.opts = opts; } }\n',
+        };
+      }
+      return nextLoad(url, context);
+    },
+  });
+
+  const { parseSkillFrontmatter } = await import(pathToFileURL(path.join(REPO_ROOT, 'layer1-core', 'shared', 'sidecar_helpers.mjs')).href);
+  const foldedTest = parseSkillFrontmatter('---\nname: test-folded\ndescription: >-\n  Audits spreadsheets cleanly.\n---\n');
+  if (foldedTest.description !== 'Audits spreadsheets cleanly.') {
+    throw new Error(`parseSkillFrontmatter failed to trim YAML >- indicator: got "${foldedTest.description}"`);
+  }
+  for (const relPlugin of PLUGIN_DIRS) {
+    const sDir = path.join(REPO_ROOT, relPlugin, 'skills');
+    for (const slug of fs.readdirSync(sDir).sort()) {
+      const skFile = path.join(sDir, slug, 'SKILL.md');
+      if (!fs.existsSync(skFile)) continue;
+      const parsed = parseSkillFrontmatter(fs.readFileSync(skFile, 'utf-8'));
+      if (/^[>|][+-]?(\s|$)/.test(parsed.description)) {
+        throw new Error(`Unstripped YAML block indicator in parsed description for ${slug}: "${parsed.description.slice(0, 40)}"`);
+      }
+    }
+  }
+  for (const sc of SIDECARS) {
+    const mod = await import(pathToFileURL(path.join(REPO_ROOT, sc.dir, 'main.mjs')).href);
+    if (typeof mod.buildState !== 'function') {
+      throw new Error(`${sc.name}: main.mjs must export buildState() for CI verification`);
+    }
+    const st = mod.buildState();
+    if (!st || st.ok !== true || st.suiteVersion !== EXPECTED_VERSION || !st.agency || !st.agency.config) {
+      throw new Error(`${sc.name}: buildState() failed validation (ok=${st && st.ok}, ver=${st && st.suiteVersion})`);
+    }
+  }
+  return verifiedSummary.join(', ') + ' + 4/4 buildState() ok';
 });
 
 // G10: Tier B Agency Hub security invariants

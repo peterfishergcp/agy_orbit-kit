@@ -39,6 +39,8 @@ apt-get install -y -qq \
 # 2. Configure Linux auditd rules for command and config visibility
 cat <<'EOF' > /etc/audit/rules.d/99-orbit-sandbox.rules
 # Orbit Kit Wave 4 Cloud Sandbox audit rules
+# Exclude high-frequency Antigravity remote heartbeat polling (/usr/bin/sleep) to keep Cloud Logging lean
+-a never,exit -F arch=b64 -S execve -S execveat -F exe=/usr/bin/sleep
 -a always,exit -F arch=b64 -S execve -S execveat -F auid>=1000 -F auid!=4294967295 -k orbit_exec
 -w /etc/sudoers -p wa -k orbit_identity_config
 -w /etc/sudoers.d/ -p wa -k orbit_identity_config

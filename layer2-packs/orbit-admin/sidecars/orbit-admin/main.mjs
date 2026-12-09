@@ -63,7 +63,7 @@ function readSnapshot() {
   }
 }
 
-function buildState() {
+export function buildState() {
   const agency = loadAgencyConfig({ configDir: getConfigRoot() });
   const localGcloud = listLocalGcloudProjects();
   const bulletin = readSyncedBulletinOrFallback(getDataRoot(), BUNDLED_BULLETIN_PATH);

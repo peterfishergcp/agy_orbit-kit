@@ -71,7 +71,7 @@ export const DEFAULT_AGENCY_CONFIG = Object.freeze({
     complianceFrameworks: Object.freeze(['FedRAMP-Moderate']),
   }),
   packs: Object.freeze({
-    releaseTag: 'orbit-v1.0.0',
+    releaseTag: 'orbit-v1.0.1',
     upstreamRepo: 'peterfishergcp/agy_orbit-kit',
     releaseBaseUrl: '',
     verticalPacks: Object.freeze(['orbit-pack-gov']),

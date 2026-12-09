@@ -24,11 +24,12 @@ DEFAULT_REPO="peterfishergcp/agy_orbit-kit"
 LOCAL_DIR=""
 REPO=""
 BASE_URL=""
-REF="orbit-v1.0.0"
+REF="orbit-v1.0.1"
 PROFILE=""
 PACKS=""
 PACKS_SET=0
 WITH_ADMIN=0
+REINSTALL=0
 CONFIG_SRC=""
 CONFIG_DIR="${HOME}/.gemini/config"
 
@@ -41,6 +42,7 @@ while [[ $# -gt 0 ]]; do
     --profile) PROFILE="${2:-}"; shift 2 ;;
     --packs) PACKS="${2:-}"; PACKS_SET=1; shift 2 ;;
     --with-admin) WITH_ADMIN=1; shift ;;
+    --reinstall) REINSTALL=1; shift ;;
     --config) CONFIG_SRC="${2:-}"; shift 2 ;;
     --config-dir) CONFIG_DIR="${2:-}"; shift 2 ;;
     -h|--help)
@@ -51,10 +53,10 @@ Usage:
 
   Presets & options:
     install-orbit-kit.sh [--profile core|gov|higher-ed|all-packs|full]
-                         [--packs gov,higher-ed] [--with-admin]
+                         [--packs gov,higher-ed] [--with-admin] [--reinstall]
                          [--config <agency-config.json>]
                          [--local-dir <path-to-repo> | --repo <owner/repo> | --base-url <https-url>]
-                         [--ref orbit-v1.0.0] [--config-dir <dir>]
+                         [--ref orbit-v1.0.1] [--config-dir <dir>]
 USAGE
       exit 0
       ;;
@@ -227,11 +229,66 @@ print(f"Verified & extracted {os.path.basename(zip_path)} (sha256={actual[:16]}.
 PYEOF
 }
 
+restart_orbit_sidecars() {
+  # Gracefully stop only Orbit Kit sidecars so Antigravity respawns them fresh (including Orbit Admin).
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -TERM -f "${PLUGINS_DIR}/orbit-(hub|onboarding|design|admin)/sidecars/orbit-(hub|skills|preview|admin)/main\\.mjs" 2>/dev/null || true
+  fi
+}
+
+DISABLED_MANIFEST="${STAGE_DIR}/preserved-disabled.txt"
+: > "$DISABLED_MANIFEST"
+
+if [[ "$REINSTALL" -eq 1 ]]; then
+  restart_orbit_sidecars
+  python3 - "$PLUGINS_DIR" "$DISABLED_MANIFEST" <<'PYEOF'
+import os, shutil, sys
+plugins_dir, manifest_path = os.path.realpath(sys.argv[1]), sys.argv[2]
+ALLOWED = [
+    "orbit-hub", "orbit-onboarding", "orbit-design", "orbit-cloud",
+    "orbit-security", "orbit-automations", "orbit-pack-gov",
+    "orbit-pack-higher-ed", "orbit-admin",
+]
+disabled = []
+for name in ALLOWED:
+    pdir = os.path.join(plugins_dir, name)
+    if os.path.islink(pdir) or not os.path.isdir(pdir):
+        continue
+    if not os.path.isfile(os.path.join(pdir, "plugin.json")):
+        continue
+    for root, _, files in os.walk(pdir):
+        if "SKILL.md.disabled" in files:
+            rel = os.path.relpath(os.path.join(root, "SKILL.md"), plugins_dir)
+            disabled.append(rel)
+    shutil.rmtree(pdir)
+with open(manifest_path, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(disabled))
+print(f"Clean reinstall prepared (preserved {len(disabled)} disabled skill toggle(s)).")
+PYEOF
+fi
+
 for bundle in "${BUNDLES[@]}"; do
   fetch_artifact "$bundle"
   fetch_artifact "${bundle}.sha256"
   verify_and_extract "$bundle"
 done
+
+if [[ "$REINSTALL" -eq 1 && -s "$DISABLED_MANIFEST" ]]; then
+  python3 - "$PLUGINS_DIR" "$DISABLED_MANIFEST" <<'PYEOF'
+import os, sys
+plugins_dir, manifest_path = os.path.realpath(sys.argv[1]), sys.argv[2]
+with open(manifest_path, "r", encoding="utf-8") as fh:
+    for line in fh:
+        rel = line.strip()
+        if not rel or ".." in rel.split(os.sep):
+            continue
+        target = os.path.realpath(os.path.join(plugins_dir, rel))
+        if target.startswith(plugins_dir + os.sep) and os.path.isfile(target):
+            os.replace(target, target + ".disabled")
+PYEOF
+fi
+
+restart_orbit_sidecars
 
 if [[ -n "$CONFIG_SRC" ]]; then
   [[ -f "$CONFIG_SRC" && ! -L "$CONFIG_SRC" ]] || { echo "ERROR: Invalid --config file: $CONFIG_SRC" >&2; exit 1; }

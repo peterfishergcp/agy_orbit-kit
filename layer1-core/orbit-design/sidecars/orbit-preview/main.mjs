@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
 import { loadAgencyConfig } from './agency_config_loader.mjs';
 import { buildInlinedSidecarHtml } from './sidecar_html_inliner.mjs';
-import { getConfigRoot, getDataRoot, isNonSymlinkDir, isNonSymlinkFile, readPluginVersion } from './sidecar_helpers.mjs';
+import { getConfigRoot, getDataRoot, isNonSymlinkDir, isNonSymlinkFile, readPluginVersion, resolveActiveProjectId } from './sidecar_helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
@@ -259,7 +259,7 @@ export function discoverDeliverables() {
   return { list, byId };
 }
 
-function buildState() {
+export function buildState() {
   const { list } = discoverDeliverables();
   return {
     ok: true,
