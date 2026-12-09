@@ -15,12 +15,36 @@ Hand this checklist to Customer IT and Security before scheduling a Super-User B
 ## 3. Zone 2 Governed GCP Sandbox (Only Needed for Stage 2 Sharing & Live Telemetry)
 - [ ] **Dedicated AI Sandbox Project + Billing Cap:** Provision a ring-fenced GCP project (`<YOUR_PROJECT_ID>`) with budget alerts and per-user soft quota caps.
 - [ ] **Least-Privilege Security Group & Runtime SA:** Create an agency deployer security group and pre-provision a dedicated runtime service account (`orbitapp-runtime@<YOUR_PROJECT_ID>.iam.gserviceaccount.com`) with zero primitive `roles/owner` or `roles/editor` bindings and zero downloadable JSON keys (run `/ob-admin-project-bootstrap` for dry-run + rollback commands).
-- [ ] **Telemetry Links (Lights Up All Orbit Admin Dashboards):**
+- [ ] **Telemetry Links & Per-User FinOps (Lights Up All Orbit Admin Dashboards + Tokenomics):**
   - Cloud Run, IAM Policy, Discovery Engine (Licenses, Managed Users, Data Stores), and Billing work live with zero extra setup via `Orbit Admin -> Dashboards`.
-  - To light up **Developer Tools & OTel Spans (`_AllSpans`)**, link the project's `_Trace` Log Analytics bucket to BigQuery once:
+  - **1. Zero-PII Per-User Antigravity Token Logging:** In the Google Cloud Console, go to **`Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings`** and toggle **`Metadata logging`** to **Enabled** (keep **`Prompts and responses logging`** OFF unless eDiscovery/public-records transcript capture is explicitly approved). This emits `businessaicode.googleapis.com/inference_response` with `labels.user_id`, `labels.model`, `labels.model_provider` (1P Google vs. 3P Anthropic), `promptTokenCount`, `cachedContentTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `quotaUnitsConsumedWtu`, and `estimatedPaygCostUsd`.
+  - **2. Route Per-User Token Logs to BigQuery (Choose Either Path):**
+    - *Option A (Observability Analytics `_Default` Link - Zero Sink):*
+      ```bash
+      gcloud logging buckets update _Default --location=global --enable-analytics --project=<YOUR_PROJECT_ID>
+      gcloud logging links create default_logs_link --bucket=_Default --location=global --project=<YOUR_PROJECT_ID>
+      ```
+    - *Option B (Dedicated >30d FinOps Dataset + Scoped Sink):*
+      ```bash
+      bq mk --dataset --location=US <YOUR_PROJECT_ID>:ai_token_analytics
+      gcloud logging sinks create ai-token-usage-bq-sink \
+        bigquery.googleapis.com/projects/<YOUR_PROJECT_ID>/datasets/ai_token_analytics \
+        --log-filter='logName="projects/<YOUR_PROJECT_ID>/logs/businessaicode.googleapis.com%2Finference_response"' \
+        --use-partitioned-tables --project=<YOUR_PROJECT_ID>
+      ```
+      *(Then grant the sink's `writerIdentity` `roles/bigquery.dataEditor` on `<YOUR_PROJECT_ID>:ai_token_analytics`.)*
+  - **3. Cloud Trace `_AllSpans` Link (Gemini Enterprise Web/Agent Per-Model Tokens):**
     ```bash
     gcloud logging links create trace_link --bucket=_Trace --location=global --project=<YOUR_PROJECT_ID>
     ```
+  - **4. Hard Project Monthly Spend Limits & Single-User Quota Guardrail:**
+    - Enable the Cloud Billing Budgets API so **Orbit Admin -> Tokenomics** can read live spend cap posture:
+      ```bash
+      gcloud services enable billingbudgets.googleapis.com --project=<YOUR_PROJECT_ID>
+      ```
+    - In the Console, go to **`Gemini Enterprise -> Usage & spend -> Usage tab -> Project monthly spend limit -> Set limit`** and configure a monthly hard spend cap scoped strictly to **1 project + `Vertex AI (aiplatform.googleapis.com)`** (Service ID `C7E2-9256-1C43`, which caps GE PayGo, Agent Platform, Antigravity overages, and 3P Claude), plus an optional second cap on **`Cloud Run (run.googleapis.com)`** (Service ID `152E-C115-5142`, capping the Zone 2 floor).
+    - Under **`Feature usage -> Limit any single-user's quota`**, toggle **Enabled** and set a **Multiplier** (`1`–`10`, default `10`) to prevent one power user from draining the shared edition pool.
+    - *Reseller Billing Note:* Cloud Billing hard spend caps apply to 1P direct Cloud Billing accounts only (reseller-managed billing accounts are out of scope - keep **Pay-as-you-go usage above quota** OFF and use standard alert-only budgets instead).
 - [ ] **MDM Layer 3 Config (`agency-config.json`):** Export from `Orbit Admin -> Configurations` and push via Microsoft Intune, Windows GPO, or macOS Jamf Pro (`mdm-templates/`).
 
 ## 4. Zero-Local-Footprint Regulated Option (Wave 4 Cloud Sandbox)

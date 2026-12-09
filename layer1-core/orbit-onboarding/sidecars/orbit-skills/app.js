@@ -72,7 +72,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · ' + enabledCount + ' of ' + (state.skills || []).length + ' enabled';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.1.2');
+    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.2.0');
     render();
     return false;
   }
@@ -255,7 +255,7 @@
             render();
           },
         }),
-        el('span', { className: 'ob-count-pill ob-hero-count', text: 'v' + (state.suiteVersion || '1.1.2') }),
+        el('span', { className: 'ob-count-pill ob-hero-count', text: 'v' + (state.suiteVersion || '1.2.0') }),
       ]),
     ]);
 

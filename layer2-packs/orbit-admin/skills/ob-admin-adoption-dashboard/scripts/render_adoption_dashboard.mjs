@@ -393,7 +393,7 @@ const html = `<!doctype html>
 
       root.appendChild(el('footer', { className: 'footer' }, [
         el('span', { text: 'Created by Peter Fisher · github.com/peterfishergcp/agy_orbit-kit' }),
-        el('span', { text: 'PF-ORBIT-ADMIN · v1.1.2' })
+        el('span', { text: 'PF-ORBIT-ADMIN · v1.2.0' })
       ]));
     }
 

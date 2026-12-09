@@ -365,7 +365,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.1.2');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.2.0');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -1144,24 +1144,47 @@
         ? ' Sources currently showing Setup: ' + missingSources.join(', ') + '.'
         : '';
     return (
-      '/ob-admin-adoption-dashboard Guide me step-by-step through enabling 1-click Keyless Live GCP REST telemetry for project ' +
+      '/ob-admin-adoption-dashboard Guide me step-by-step through enabling 1-click Keyless Live GCP REST telemetry, per-user token logging, and project spend caps for project ' +
       p +
       ' (zero service-account JSON keys).' +
       missingNote +
-      ' Follow the 4-step safe admin protocol: ' +
-      '(1) Read-only check my active gcloud account and default project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project). ' +
-      '(2) Read-only verify required viewer IAM roles on ' +
+      ' Follow the 4-step safe admin protocol (always dry-run first and PAUSE for my explicit approval before any mutating command): ' +
+      '(1) Read-only verify active gcloud sign-in and project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project) plus required viewer roles (roles/discoveryengine.viewer, roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer) and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling, billingbudgets). ' +
+      '(2) Per-User Antigravity Token Logging (Zero Prompt PII): instruct me to enable Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging (leave Prompts and responses logging OFF unless eDiscovery is approved), then print dry-run commands to route businessaicode.googleapis.com/inference_response to BigQuery via EITHER Option A (_Default Observability Analytics link: gcloud logging buckets update _Default --location=global --enable-analytics --project=' +
       p +
-      ' (roles/discoveryengine.viewer, roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer) and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling), flagging only what is missing. ' +
-      '(3) Read-only check Cloud Trace Log Analytics link (gcloud logging links list --bucket=_Trace --location=global --project=' +
+      ' && gcloud logging links create default_logs_link --bucket=_Default --location=global --project=' +
       p +
-      '); if missing, print exact dry-run command (gcloud logging links create trace_link --bucket=_Trace --location=global --project=' +
+      ') OR Option B (>30d dedicated FinOps sink: bq mk --dataset --location=US ' +
       p +
-      ') plus rollback (gcloud logging links delete trace_link --bucket=_Trace --location=global --project=' +
+      ':ai_token_analytics && gcloud logging sinks create ai-token-usage-bq-sink bigquery.googleapis.com/projects/' +
       p +
-      ') and PAUSE for my explicit approval before running any mutating command. ' +
-      '(4) Once verified, tell me to click "Refresh Live" in Orbit Admin -> Dashboards so all 5 source pills show Live.'
+      '/datasets/ai_token_analytics --log-filter=\'logName="projects/' +
+      p +
+      '/logs/businessaicode.googleapis.com%2Finference_response"\' --use-partitioned-tables --project=' +
+      p +
+      ') plus rollback commands. ' +
+      '(3) Cloud Trace _AllSpans Link: check gcloud logging links list --bucket=_Trace --location=global --project=' +
+      p +
+      '; if missing, print dry-run gcloud logging links create trace_link --bucket=_Trace --location=global --project=' +
+      p +
+      ' + rollback (gcloud logging links delete trace_link --bucket=_Trace --location=global --project=' +
+      p +
+      '). ' +
+      '(4) Hard Project Monthly Spend Caps & Single-User Guardrail: print dry-run gcloud services enable billingbudgets.googleapis.com --project=' +
+      p +
+      ', guide me to Gemini Enterprise -> Usage & spend -> Usage -> Project monthly spend limit -> Set limit scoped to 1 project + Vertex AI (aiplatform.googleapis.com, Service ID C7E2-9256-1C43 - caps GE PayGo, Agent Platform, Antigravity & 3P Claude) plus optional Cloud Run (run.googleapis.com, 152E-C115-5142) and Limit any single-user\'s quota (Multiplier 1x-10x), noting that reseller billing accounts do not support hard spend caps. ' +
+      '(5) Once verified, tell me to click "Refresh Live" in Orbit Admin -> Dashboards & Tokenomics.'
     );
+  }
+
+  function buildTokenomicsSetupPrompt(projId, tok) {
+    const missing = [];
+    if (!tok || !tok.baic || !tok.baic.available) missing.push('Per-User Token Logs (Metadata Logging -> BigQuery)');
+    if (!tok || !tok.ge || !tok.ge.available) missing.push('trace_link._AllSpans');
+    if (!tok || !tok.spendCaps || !tok.spendCaps.available || tok.spendCaps.status !== 'configured') {
+      missing.push('Project Monthly Spend Caps (billingbudgets.googleapis.com + aiplatform.googleapis.com)');
+    }
+    return buildLiveTelemetrySetupPrompt(projId, missing);
   }
 
   function buildScheduleIamSetupPrompt(projId, vmList, schedList) {
@@ -1417,6 +1440,8 @@
         el('span', { className: src.cloudRun ? 'pill pill-ok' : 'pill pill-gold', text: (src.cloudRun ? 'Live: ' : 'Setup: ') + 'Cloud Run' }),
         el('span', { className: src.iamPolicy ? 'pill pill-ok' : 'pill pill-gold', text: (src.iamPolicy ? 'Live: ' : 'Setup: ') + 'IAM Policy' }),
         el('span', { className: src.traceBigQuery ? 'pill pill-ok' : 'pill pill-gold', text: (src.traceBigQuery ? 'Live: ' : 'Setup: ') + traceDs + '._AllSpans' }),
+        el('span', { className: src.perUserTokenLogs ? 'pill pill-ok' : 'pill pill-gold', text: (src.perUserTokenLogs ? 'Live: ' : 'Setup: ') + 'Per-User Tokens' }),
+        el('span', { className: src.spendCaps ? 'pill pill-ok' : 'pill pill-gold', text: (src.spendCaps ? 'Live: ' : 'Setup: ') + 'Spend Caps' }),
         el('span', { className: src.billing ? 'pill pill-ok' : 'pill pill-gold', text: (src.billing ? 'Live: ' : 'Setup: ') + 'Billing' }),
       ];
       const traceFixCmd =
@@ -1426,6 +1451,8 @@
       if (!src.cloudRun) missingSources.push('Cloud Run');
       if (!src.iamPolicy) missingSources.push('IAM Policy');
       if (!src.traceBigQuery) missingSources.push(traceDs + '._AllSpans');
+      if (!src.perUserTokenLogs) missingSources.push('Per-User Tokens');
+      if (!src.spendCaps) missingSources.push('Spend Caps');
       if (!src.billing) missingSources.push('Billing');
       const secSum = (projectDashState.data.sections && projectDashState.data.sections.securitySummary) || {};
       const adSum = (projectDashState.data.sections && projectDashState.data.sections.adoption) || {};
@@ -2172,9 +2199,329 @@
     );
   }
 
+  function fmtUsd(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '$0.00';
+    return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
   function renderTokenomics() {
     const guard = (state.agency && state.agency.config && state.agency.config.guardrails) || {};
     const floorUsd = Number(guard.monthlyCloudFloorUsd ?? 1500);
+    const liveData = projectDashState.data && projectDashState.data.sections ? projectDashState.data : null;
+    const tok = (liveData && liveData.sections && liveData.sections.tokenomics) || null;
+    const baic = (tok && tok.baic) || { available: false, mode: 'unconfigured', summary: {}, perUserBreakdown: [], baicModels: [] };
+    const baicSum = baic.summary || {};
+    const ge = (tok && tok.ge) || { available: false, totalCalls: 0, totalInputTokens: 0, totalOutputTokens: 0, totalTokens: 0, models: [] };
+    const seats = (tok && tok.seats) || { provisioned: calcSeats, paid: 0, trial: 0, allTrial: false, activeConfigs: 0 };
+    const caps = (tok && tok.spendCaps) || { available: false, status: 'unavailable', aiPlatformCap: null, cloudRunCap: null, projectBudgets: [] };
+    const unifiedModels = (tok && Array.isArray(tok.unifiedModels) ? tok.unifiedModels : []);
+
+    const daysSel = el('select', { className: 'select', 'aria-label': 'Tokenomics window' }, [
+      el('option', { value: '7', text: 'Last 7d' }),
+      el('option', { value: '30', text: 'Last 30d' }),
+      el('option', { value: '90', text: 'Last 90d' }),
+    ]);
+    daysSel.value = String(telemetryWindowDays);
+    daysSel.addEventListener('change', () => {
+      telemetryWindowDays = Number(daysSel.value) || 30;
+      if (activeProject) refreshProjectDashboards(activeProject, telemetryWindowDays, true);
+    });
+
+    const nodes = [];
+
+    // 1. Live FinOps Header & Guardrails Banner
+    const pTarget = activeProject || 'YOUR_PROJECT_ID';
+    const bqSinkDryRunCmd =
+      'bq mk --dataset --location=US ' +
+      pTarget +
+      ':ai_token_analytics && gcloud logging sinks create ai-token-usage-bq-sink ' +
+      'bigquery.googleapis.com/projects/' +
+      pTarget +
+      '/datasets/ai_token_analytics --log-filter=\'logName="projects/' +
+      pTarget +
+      '/logs/businessaicode.googleapis.com%2Finference_response"\' --use-partitioned-tables --project=' +
+      pTarget;
+
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'Live Tokenomics, Per-User Attribution & Spend Caps · ' + (activeProject || 'Select Project') }),
+            el('p', {
+              className: 'muted',
+              text: '1P Gemini runs inside pooled seat quotas (Thinking & Reasoning + VM Sandbox meters). 3P models (Anthropic Claude) default OFF and bill separately PayGo outside pooled quota (0% FSP discount).',
+            }),
+          ]),
+          el('div', { className: 'header-actions' }, [
+            daysSel,
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              'data-cta': 'setup-tokenomics-telemetry',
+              text: 'Set Up Per-User Logging & Spend Caps \u2192',
+              onClick: () =>
+                UI.dispatchPrompt(buildTokenomicsSetupPrompt(activeProject, tok), 'Tokenomics & Spend Caps Setup'),
+            }),
+            activeProject
+              ? el('button', {
+                  type: 'button',
+                  className: 'btn',
+                  'data-cta': 'refresh-tokenomics-live',
+                  text: projectDashState.loading ? 'Refreshing...' : 'Refresh Live',
+                  onClick: () => refreshProjectDashboards(activeProject, telemetryWindowDays, true),
+                })
+              : null,
+          ]),
+        ]),
+      ])
+    );
+
+    // 2. Live 4-KPI FinOps Strip (Honest Trial vs Paid Seats, Combined Tokens + Cache Hit, 3P Spend, Hard Spend Caps)
+    const seatValText = tok
+      ? seats.allTrial
+        ? fmtExact(seats.trial) + ' Trial'
+        : seats.paid > 0 && seats.trial > 0
+        ? fmtExact(seats.paid) + ' Paid · ' + fmtExact(seats.trial) + ' Trial'
+        : fmtUsd(seats.paid * calcListPrice) + '/mo'
+      : fmtUsd(calcSeats * calcListPrice) + '/mo';
+    const seatSubText = tok
+      ? seats.allTrial
+        ? seats.activeConfigs + ' active freeTrial config(s) ($0 paid pool; PayGo requires paid sub)'
+        : fmtExact(seats.paid) + ' paid × $' + calcListPrice + ' list PUPM · ' + fmtExact(seats.trial) + ' trial'
+      : 'Click Refresh Live to inspect active licenseConfigs';
+
+    const combinedTok = tok ? Number(tok.combinedTotalTokens || 0) : 0;
+    const tokValText = tok && combinedTok > 0 ? fmtCompact(combinedTok) : 'Setup Needed';
+    const tokSubText = baic.available
+      ? 'Cache Hit ' +
+        (baicSum.cacheHitPct || 0) +
+        '% (~' +
+        fmtUsd(baicSum.estCacheSavingsUsd || 0) +
+        ' saved) · Est. PayGo ' +
+        fmtUsd(baicSum.totalEstPaygUsd || 0)
+      : ge.available
+      ? fmtExact(ge.totalCalls) + ' GE _AllSpans calls (enable Metadata logging for Antigravity user/cost)'
+      : 'Enable Metadata logging + _Trace link for live token volume';
+
+    const thirdPartyVal = baic.available
+      ? baicSum.thirdPartyCalls > 0
+        ? fmtUsd(baicSum.thirdPartySpendUsd || 0)
+        : '$0.00 (1P First)'
+      : guard.allow3pModels
+      ? 'Opt-In Enabled'
+      : 'OFF (1P First)';
+    const thirdPartySub = baic.available
+      ? fmtExact(baicSum.thirdPartyCalls || 0) + ' 3P calls · ' + fmtCompact(baicSum.thirdPartyTokens || 0) + ' 3P tokens'
+      : 'Anthropic Claude bills PayGo via aiplatform.googleapis.com';
+
+    let capVal = 'Not Configured';
+    let capSub = 'Set Project Monthly Spend Limit on aiplatform.googleapis.com';
+    let capCardClass = 'tele-kpi-card tele-kpi-rust';
+    if (caps.aiPlatformCap) {
+      capVal = fmtUsd(caps.aiPlatformCap.amountUsd || 0) + '/mo';
+      capSub =
+        'Vertex AI/GE Cap: ' +
+        caps.aiPlatformCap.spendCapState +
+        (caps.cloudRunCap ? ' · Cloud Run: ' + fmtUsd(caps.cloudRunCap.amountUsd || 0) + '/mo' : '');
+      capCardClass = caps.aiPlatformCap.isHardSpendCap ? 'tele-kpi-card tele-kpi-green' : 'tele-kpi-card tele-kpi-gold';
+    } else if (caps.status === 'api-disabled') {
+      capVal = 'Enable Budgets API';
+      capSub = 'Enable billingbudgets.googleapis.com to verify hard aiplatform + run caps';
+      capCardClass = 'tele-kpi-card tele-kpi-gold';
+    } else if (caps.status === 'permission-denied') {
+      capVal = 'Viewer Role Needed';
+      capSub = 'Grant roles/billing.viewer to read project monthly spend caps';
+      capCardClass = 'tele-kpi-card tele-kpi-gold';
+    } else if (caps.cloudRunCap) {
+      capVal = 'Run: ' + fmtUsd(caps.cloudRunCap.amountUsd || 0) + '/mo';
+      capSub = 'Cloud Run capped; add aiplatform.googleapis.com cap for AI PayGo';
+      capCardClass = 'tele-kpi-card tele-kpi-gold';
+    }
+
+    nodes.push(
+      el('div', { className: 'tele-kpi-grid' }, [
+        el('div', { className: 'tele-kpi-card' }, [
+          el('div', { className: 'tele-kpi-label', text: 'Licensed Seat Pool' }),
+          el('div', { className: 'tele-kpi-val', text: seatValText }),
+          el('div', { className: 'tele-kpi-sub', text: seatSubText }),
+        ]),
+        el('div', { className: 'tele-kpi-card tele-kpi-gold' }, [
+          el('div', { className: 'tele-kpi-label', text: 'Live Tokens (' + telemetryWindowDays + 'd)' }),
+          el('div', { className: 'tele-kpi-val', title: fmtExact(combinedTok), text: tokValText }),
+          el('div', { className: 'tele-kpi-sub', text: tokSubText }),
+        ]),
+        el('div', { className: 'tele-kpi-card tele-kpi-green' }, [
+          el('div', { className: 'tele-kpi-label', text: '3P Models (Anthropic)' }),
+          el('div', { className: 'tele-kpi-val', text: thirdPartyVal }),
+          el('div', { className: 'tele-kpi-sub', text: thirdPartySub }),
+        ]),
+        el('div', { className: capCardClass }, [
+          el('div', { className: 'tele-kpi-label', text: 'Project Spend Caps (Hard)' }),
+          el('div', { className: 'tele-kpi-val', text: capVal }),
+          el('div', { className: 'tele-kpi-sub', text: capSub }),
+        ]),
+      ])
+    );
+
+    // 3. Per-User Token, WTU & Est. Cost Leaderboard (Antigravity / AI Dev Tools)
+    const perUserRows = (baic.perUserBreakdown || []).slice(0, 25).map((u) =>
+      el('tr', null, [
+        el('td', { text: u.user }),
+        el('td', null, [
+          el('span', { className: u.isThirdParty ? 'pill pill-gold' : 'pill pill-ok', text: u.provider }),
+        ]),
+        el('td', { text: u.topModel + (u.models.length > 1 ? ' (+' + (u.models.length - 1) + ')' : '') }),
+        el('td', { text: fmtExact(u.calls) + ' / ' + fmtExact(u.sessions) }),
+        el('td', { title: fmtExact(u.inputTokens), text: fmtCompact(u.inputTokens) }),
+        el('td', null, [
+          el('span', { className: u.cacheHitPct >= 50 ? 'pill pill-ok' : 'pill pill-soft', text: u.cacheHitPct + '%' }),
+        ]),
+        el('td', { text: fmtCompact(u.outputTokens) + ' / ' + fmtCompact(u.thoughtsTokens) }),
+        el('td', { title: fmtExact(u.wtu), text: u.wtu > 0 ? fmtCompact(u.wtu) : '--' }),
+        el('td', { text: u.estPaygUsd > 0 ? fmtUsd(u.estPaygUsd) : '--' }),
+        el('td', { text: (u.quotaTypes || ['REGULAR_QUOTA']).join(', ') }),
+      ])
+    );
+
+    const sourceBadgeText =
+      baic.mode === 'bq-sink'
+        ? 'Live BQ Sink: ' + baic.tableRef
+        : baic.mode === 'bq-log-analytics'
+        ? 'Live Log Analytics: ' + baic.tableRef
+        : baic.mode === 'cloud-logging-sample'
+        ? 'Cloud Logging Sample: ' + baic.tableRef
+        : 'Setup Required (Zero-PII Metadata Logging)';
+
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'Per-User Token, WTU & Est. PayGo Cost (Antigravity · Last ' + telemetryWindowDays + 'd)' }),
+            el('p', {
+              className: 'muted',
+              text: 'Sourced from businessaicode.googleapis.com/inference_response (cachedContentTokenCount is a subset of promptTokenCount and never double-counted).',
+            }),
+          ]),
+          el('span', { className: baic.available ? 'pill pill-ok' : 'pill pill-gold', text: sourceBadgeText }),
+        ]),
+        baic.note ? el('div', { className: 'hub-notice', text: baic.note }) : null,
+        perUserRows.length > 0
+          ? el('div', { style: { overflowX: 'auto' } }, [
+              el('table', { className: 'data-table' }, [
+                el('thead', null, [
+                  el('tr', null, [
+                    el('th', { text: 'User' }),
+                    el('th', { text: 'Provider' }),
+                    el('th', { text: 'Top Model' }),
+                    el('th', { text: 'Calls / Sess.' }),
+                    el('th', { text: 'Input' }),
+                    el('th', { text: 'Cache Hit' }),
+                    el('th', { text: 'Out / Thoughts' }),
+                    el('th', { text: 'WTU' }),
+                    el('th', { text: 'Est. PayGo' }),
+                    el('th', { text: 'Quota' }),
+                  ]),
+                ]),
+                el('tbody', null, perUserRows),
+              ]),
+            ])
+          : el('div', { className: 'hub-notice' }, [
+              el('span', {
+                text: 'No per-user Antigravity inference_response logs found yet for ' + (activeProject || 'this project') + '. Click "Set Up Per-User Logging & Spend Caps ->" above to enable zero-PII Metadata logging and route it to BigQuery.',
+              }),
+            ]),
+      ])
+    );
+
+    // 4. Unified 1P & 3P Model Utilization (Antigravity BAIC + GE _AllSpans)
+    const modelRows = unifiedModels.slice(0, 15).map((m) =>
+      el('tr', null, [
+        el('td', { text: m.model }),
+        el('td', null, [
+          el('span', { className: m.isThirdParty ? 'pill pill-gold' : 'pill pill-ok', text: m.provider }),
+        ]),
+        el('td', { text: m.source }),
+        el('td', { text: fmtExact(m.calls) }),
+        el('td', { title: fmtExact(m.inputTokens), text: fmtCompact(m.inputTokens) }),
+        el('td', { text: m.cacheHitPct > 0 ? m.cacheHitPct + '%' : '--' }),
+        el('td', { text: fmtCompact(m.outputTokens) + (m.thoughtsTokens > 0 ? ' / ' + fmtCompact(m.thoughtsTokens) : '') }),
+        el('td', { title: fmtExact(m.totalTokens), text: fmtCompact(m.totalTokens) }),
+      ])
+    );
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row' }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'Unified 1P & 3P Model Utilization (Antigravity BAIC + GE _AllSpans)' }),
+            el('p', {
+              className: 'muted',
+              text: 'Combines per-model tokens from businessaicode/inference_response and Discovery Engine trace_link._AllSpans (gen_ai.request.model).',
+            }),
+          ]),
+          el('span', { className: 'pill pill-ok', text: unifiedModels.length + ' Active Model(s)' }),
+        ]),
+        modelRows.length > 0
+          ? el('div', { style: { overflowX: 'auto' } }, [
+              el('table', { className: 'data-table' }, [
+                el('thead', null, [
+                  el('tr', null, [
+                    el('th', { text: 'Model' }),
+                    el('th', { text: 'Provider' }),
+                    el('th', { text: 'Source' }),
+                    el('th', { text: 'Calls' }),
+                    el('th', { text: 'Input' }),
+                    el('th', { text: 'Cache Hit' }),
+                    el('th', { text: 'Out / Thoughts' }),
+                    el('th', { text: 'Total Tokens' }),
+                  ]),
+                ]),
+                el('tbody', null, modelRows),
+              ]),
+            ])
+          : el('p', { className: 'muted', text: 'Click Refresh Live to query live per-model token utilization across Antigravity and Gemini Enterprise.' }),
+      ])
+    );
+
+    // 5. New-Customer FinOps Telemetry & Hard Spend Cap Setup Checklist
+    nodes.push(
+      el('div', { className: 'card' }, [
+        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'New Agency Project Setup: Per-User Token Logging & Project Spend Caps' }),
+            el('p', {
+              className: 'muted',
+              text: 'Four zero-PII steps to light up full per-user FinOps and hard monthly spend limits on any new GCP project.',
+            }),
+          ]),
+          el('div', { className: 'header-actions' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              'data-cta': 'copy-baic-bq-sink-cmd',
+              text: 'Copy BQ Sink Dry-Run',
+              onClick: () => UI.copyText(bqSinkDryRunCmd, 'Copied dry-run BigQuery sink command for businessaicode/inference_response.'),
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              'data-cta': 'setup-spend-caps-walkthrough',
+              text: 'Walk Me Through Setup \u2192',
+              onClick: () =>
+                UI.dispatchPrompt(buildTokenomicsSetupPrompt(activeProject, tok), 'Tokenomics & Spend Caps Setup'),
+            }),
+          ]),
+        ]),
+        el('ol', { className: 'muted', style: { margin: '8px 0 0 18px', lineHeight: '1.6' } }, [
+          el('li', { text: 'Enable Zero-PII Metadata Logging: Google Cloud Console -> Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging -> Enabled (keep Prompts & responses logging OFF unless eDiscovery is approved).' }),
+          el('li', { text: 'Export inference_response to BigQuery: Either upgrade _Default bucket for Observability Analytics + link to BigQuery, or create a scoped BigQuery Log Sink for businessaicode.googleapis.com/inference_response (>30d retention).' }),
+          el('li', { text: 'Link Cloud Trace _AllSpans: Run gcloud logging links create trace_link --bucket=_Trace --location=global --project=' + pTarget + ' for Gemini Enterprise Web/Agent per-model tokens.' }),
+          el('li', { text: 'Set Hard Project Monthly Spend Limits & Single-User Cap: Enable billingbudgets.googleapis.com, then set Project monthly spend limit under Gemini Enterprise -> Usage & spend -> Usage scoped strictly to 1 project + Vertex AI (aiplatform.googleapis.com, caps GE/Antigravity PayGo & 3P Claude) plus optional Cloud Run (run.googleapis.com), and enable Limit any single-user\'s quota (1x-10x multiplier). Note: Hard spend caps require 1P direct Cloud Billing (reseller accounts are out of scope - keep PayGo above quota OFF + use budget alerts).' }),
+        ]),
+      ])
+    );
+
+    // 6. Pooled Quota & Floor-First Monthly Estimator (Interactive Commercial Simulator)
     const pooledQuota = calcSeats * calcListPrice;
     const totalProjected = Math.max(floorUsd, pooledQuota + calcOverage);
 
@@ -2194,7 +2541,7 @@
       render();
     });
 
-    viewRoot.replaceChildren(
+    nodes.push(
       el('div', { className: 'card' }, [
         el('div', { className: 'card-row' }, [
           el('h3', { className: 'card-title', text: 'Pooled Quota & Floor-First Monthly Estimator' }),
@@ -2216,6 +2563,8 @@
         ]),
       ])
     );
+
+    viewRoot.replaceChildren(...nodes);
   }
 
   function readHubChecks() {
@@ -2520,7 +2869,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.1.2') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.2.0') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -2619,7 +2968,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.1.2' }),
+                    el('td', { text: s.version || '1.2.0' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -2831,7 +3180,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.1.2';
+    const localSuiteVer = (state && state.suiteVersion) || '1.2.0';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -2845,7 +3194,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.1.2') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.2.0') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
@@ -3043,7 +3392,7 @@
         if (activeTab === 'sandboxes' && activeProject) {
           refreshSandboxFleet(activeProject, sandboxWindowHours, false);
         }
-        if (activeTab === 'security' && activeProject && !projectDashState.data && !projectDashState.loading) {
+        if ((activeTab === 'security' || activeTab === 'tokenomics') && activeProject && !projectDashState.data && !projectDashState.loading) {
           refreshProjectDashboards(activeProject, telemetryWindowDays, false);
         }
       }
@@ -3062,7 +3411,7 @@
     datastoreFilter = '';
     sandboxPendingAction = null;
     render();
-    if ((activeTab === 'dashboards' || activeTab === 'security') && activeProject) {
+    if ((activeTab === 'dashboards' || activeTab === 'security' || activeTab === 'tokenomics') && activeProject) {
       refreshAllDashboards(activeProject, telemetryWindowDays, true);
     }
     if (activeTab === 'sandboxes' && activeProject) {
@@ -3078,7 +3427,7 @@
     if (activeTab === 'approvals' && isHubProgrammaticReady()) {
       await refreshHubOverview(false);
     }
-    if ((activeTab === 'dashboards' || activeTab === 'security') && activeProject) {
+    if ((activeTab === 'dashboards' || activeTab === 'security' || activeTab === 'tokenomics') && activeProject) {
       refreshAllDashboards(activeProject, telemetryWindowDays, true);
     }
     if (activeTab === 'sandboxes' && activeProject) {

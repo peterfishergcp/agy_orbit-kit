@@ -231,7 +231,7 @@ describe('Tier B Agency Skill, Bulletin & Telemetry Hub', () => {
     const meResp = await fetch(`${baseUrl}/api/me`, { headers: { 'x-goog-iap-jwt-assertion': adminJwt } });
     assert.equal(meResp.status, 200);
     const meBody = await meResp.json();
-    assert.equal(meBody.hubVersion, '1.1.2');
+    assert.equal(meBody.hubVersion, '1.2.0');
     assert.equal(meBody.apiSchemaVersion, '1.0');
     assert.equal(meBody.storageBackend, 'file');
     assert.ok(Array.isArray(meBody.capabilities) && meBody.capabilities.includes('catalog-mirror-v1'));
