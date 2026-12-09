@@ -306,7 +306,9 @@
     var tabsEl = document.getElementById('commandTabs');
     var stampEl = document.getElementById('footerStamp');
 
-    if (sealSubEl) sealSubEl.textContent = cc.sealSubtitle || 'Public Sector Office of the Governor';
+    var sealBadgeEl = document.getElementById('sealBadgeText');
+    if (sealBadgeEl) sealBadgeEl.textContent = String(cc.sealBadge || 'ORBIT').slice(0, 8).toUpperCase();
+    if (sealSubEl) sealSubEl.textContent = cc.sealSubtitle || 'Public Sector Agency';
     if (sealMainEl) sealMainEl.textContent = cc.sealTitle || 'Executive Command';
     if (eyebrowEl) eyebrowEl.textContent = cfg.eyebrow || 'PUBLIC SECTOR · EXECUTIVE OFFICE';
     if (titleEl) titleEl.textContent = cfg.title || 'EXECUTIVE COMMAND CENTER';

@@ -365,7 +365,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.1.0');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.1.1');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -921,7 +921,7 @@
           el('div', { className: 'tele-kpi-card' }, [
             el('div', { className: 'tele-kpi-label', text: 'Total OTel Spans' }),
             el('div', { className: 'tele-kpi-val', title: fmtExact(totalOtel), text: fmtCompact(totalOtel) }),
-            el('div', { className: 'tele-kpi-sub', text: 'trace_link._AllSpans (' + (d.windowDays || telemetryWindowDays) + 'd)' }),
+            el('div', { className: 'tele-kpi-sub', text: (d.dataset || 'trace_link') + '._AllSpans (' + (d.windowDays || telemetryWindowDays) + 'd)' }),
           ]),
           el('div', { className: 'tele-kpi-card tele-kpi-gold' }, [
             el('div', { className: 'tele-kpi-label', text: 'Connectors & MCP' }),
@@ -1355,6 +1355,59 @@
 
     nodes.push(el('div', { className: 'chip-row' }, subBtns));
 
+    if (projectDashState.data && projectDashState.data.sources) {
+      const src = projectDashState.data.sources;
+      const traceDs = src.traceDataset || 'trace_link';
+      const sourcePills = [
+        el('span', { className: src.discoveryEngine ? 'pill pill-ok' : 'pill pill-gold', text: (src.discoveryEngine ? 'Live: ' : 'Setup: ') + 'Discovery Engine' }),
+        el('span', { className: src.cloudRun ? 'pill pill-ok' : 'pill pill-gold', text: (src.cloudRun ? 'Live: ' : 'Setup: ') + 'Cloud Run' }),
+        el('span', { className: src.iamPolicy ? 'pill pill-ok' : 'pill pill-gold', text: (src.iamPolicy ? 'Live: ' : 'Setup: ') + 'IAM Policy' }),
+        el('span', { className: src.traceBigQuery ? 'pill pill-ok' : 'pill pill-gold', text: (src.traceBigQuery ? 'Live: ' : 'Setup: ') + traceDs + '._AllSpans' }),
+        el('span', { className: src.billing ? 'pill pill-ok' : 'pill pill-gold', text: (src.billing ? 'Live: ' : 'Setup: ') + 'Billing' }),
+      ];
+      const traceFixCmd =
+        'gcloud logging links create trace_link --bucket=_Trace --location=global --project=' + (activeProject || 'YOUR_PROJECT_ID');
+      const secSum = (projectDashState.data.sections && projectDashState.data.sections.securitySummary) || {};
+      const adSum = (projectDashState.data.sections && projectDashState.data.sections.adoption) || {};
+      nodes.push(
+        el('div', { className: 'card', style: { padding: '12px 14px' } }, [
+          el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+            el('div', { className: 'sb-badge-row' }, sourcePills),
+            el('div', { className: 'header-actions' }, [
+              el('span', {
+                className: 'muted',
+                text:
+                  'Bi-Modal Scoreboard: ' +
+                  (adSum.activationPct || 0) +
+                  '% GE Assigned · ' +
+                  fmtExact(adSum.active30dUsers || 0) +
+                  ' 30d Active · ' +
+                  fmtExact(adSum.cloudRunServiceCount || 0) +
+                  ' Zone 2 Apps' +
+                  (secSum.iamAvailable ? ' · ' + fmtExact(secSum.primitiveBindings || 0) + ' Primitive IAM' : ''),
+              }),
+              !src.traceBigQuery
+                ? el('button', {
+                    type: 'button',
+                    className: 'btn',
+                    'data-cta': 'copy-trace-link-cmd',
+                    text: 'Copy _AllSpans Link Cmd',
+                    onClick: () => UI.copyText(traceFixCmd, 'Copied dry-run gcloud logging links create command.'),
+                  })
+                : null,
+              el('button', {
+                type: 'button',
+                className: 'btn',
+                'data-cta': 'refresh-project-dash-bar',
+                text: projectDashState.loading ? 'Refreshing...' : 'Refresh Live',
+                onClick: () => refreshProjectDashboards(activeProject, telemetryWindowDays, true),
+              }),
+            ]),
+          ]),
+        ])
+      );
+    }
+
     if (projectDashState.loading && !projectDashState.data) {
       nodes.push(
         el('div', { className: 'card' }, [
@@ -1679,11 +1732,12 @@
       if (p.confidentialCompute) badges.push(el('span', { className: 'pill pill-ok', text: 'AMD SEV' }));
       if (p.hasSchedule) {
         const sc = vm.schedules[0];
+        const iamTag = p.scheduleIamReady === true ? 'Auto-Stop Sched (IAM OK)' : p.scheduleIamReady === false ? 'Auto-Stop Sched (IAM Check)' : 'Auto-Stop Sched';
         badges.push(
           el('span', {
-            className: 'pill pill-gold',
+            className: p.scheduleIamReady === true ? 'pill pill-ok' : 'pill pill-gold',
             title: sc && sc.vmStopSchedule ? 'Stop CRON: ' + sc.vmStopSchedule + ' (' + sc.timeZone + ')' : 'Attached Instance Schedule',
-            text: 'Auto-Stop Sched',
+            text: iamTag,
           })
         );
       }
@@ -1716,6 +1770,15 @@
             },
           });
 
+      const sshCopyBtn = el('button', {
+        type: 'button',
+        className: 'btn',
+        'data-cta': 'copy-ssh-' + vm.name,
+        title: 'Copy Antigravity SSH Host alias command',
+        text: 'Copy SSH',
+        onClick: () => UI.copyText('ssh ' + vm.name, 'Copied: ssh ' + vm.name),
+      });
+
       return el('tr', null, [
         el('td', null, [
           el('div', { style: { fontWeight: '600' }, text: vm.name }),
@@ -1724,10 +1787,13 @@
         el('td', null, [
           el('span', { className: isRunning ? 'pill pill-ok' : 'pill pill-soft', text: isRunning ? 'RUNNING' : vm.status + ' · $0/hr' }),
           el('div', { className: 'muted', style: { marginTop: '3px' }, text: 'IP: ' + vm.privateIp }),
+          !isRunning && vm.lastParkReason
+            ? el('div', { className: 'muted', style: { marginTop: '2px', fontSize: '11px' }, title: vm.lastParkReason, text: vm.lastParkReason.slice(0, 56) })
+            : null,
         ]),
         el('td', null, [el('div', { className: 'sb-badge-row' }, badges)]),
         el('td', null, [healthEl]),
-        el('td', null, [actionBtn]),
+        el('td', null, [el('div', { className: 'header-actions', style: { gap: '6px', flexWrap: 'wrap' } }, [actionBtn, sshCopyBtn])]),
       ]);
     });
 
@@ -1776,7 +1842,20 @@
         el('td', { text: s.vmStopSchedule || '--' }),
         el('td', { text: s.vmStartSchedule || '--' }),
         el('td', { text: s.timeZone }),
-        el('td', null, [el('span', { className: 'pill pill-ok', text: s.status })]),
+        el('td', null, [
+          el('div', { className: 'sb-badge-row' }, [
+            el('span', { className: 'pill pill-ok', text: s.status }),
+            s.iamReady === true
+              ? el('span', { className: 'pill pill-ok', text: 'IAM Verified' })
+              : s.iamReady === false
+              ? el('span', {
+                  className: 'pill pill-gold',
+                  title: 'Grant compute-system SA roles/compute.instanceAdmin.v1 on the VM so GCP daily stop executes automatically.',
+                  text: 'IAM Binding Needed',
+                })
+              : null,
+          ]),
+        ]),
       ])
     );
     nodes.push(
@@ -1942,7 +2021,12 @@
     const sec = (projectDashState.data && projectDashState.data.sections && projectDashState.data.sections.securitySummary) || null;
     const rows = DRIFT_CONTROLS.map((c, idx) => {
       let badge = el('span', { className: 'pill pill-gold', text: 'Pending Live Audit' });
-      if (sec && idx === 1) {
+      if (sec && idx === 0 && sec.iamAvailable) {
+        badge =
+          sec.primitiveBindings === 0
+            ? el('span', { className: 'pill pill-ok', text: 'Verified (0 Primitive Roles)' })
+            : el('span', { className: 'pill pill-err', text: sec.ownerCount + ' Owner · ' + sec.editorCount + ' Editor' });
+      } else if (sec && idx === 1) {
         badge =
           sec.defaultComputeSaCount === 0
             ? el('span', { className: 'pill pill-ok', text: 'Verified (0 Default SAs)' })
@@ -2333,7 +2417,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.1.0') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.1.1') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -2432,7 +2516,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.1.0' }),
+                    el('td', { text: s.version || '1.1.1' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -2644,7 +2728,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.1.0';
+    const localSuiteVer = (state && state.suiteVersion) || '1.1.1';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -2658,7 +2742,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.1.0') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.1.1') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,

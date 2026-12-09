@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.1.0';
-const EXPECTED_TAG = 'orbit-v1.1.0';
+const EXPECTED_VERSION = '1.1.1';
+const EXPECTED_TAG = 'orbit-v1.1.1';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -598,7 +598,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
     }
 
     // Verify smart version-aware Refresh reload trigger
-    currentServerVersion = '1.1.1';
+    currentServerVersion = EXPECTED_VERSION + '-next';
     document.getElementById('btn-refresh').click();
     await flushMicrotasks();
     if (events.reload < 1) {

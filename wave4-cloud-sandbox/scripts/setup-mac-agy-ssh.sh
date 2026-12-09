@@ -24,6 +24,9 @@ ZONE="us-east4-a"
 VM_NAME="orbit-cloud-sandbox"
 HOST_ALIAS="orbit-cloud-sandbox"
 INSTALL_REMOTE_RULE=1
+PREBAKE_REPO_DIR=""
+AGENCY_CONFIG_PATH=""
+PREBAKE_PROFILE="full"
 MODE="setup" # setup | check | stop | remove-ssh-config
 
 usage() {
@@ -41,9 +44,12 @@ Options:
   --project <PROJECT_ID>  Target GCP project ID (required unless --remove-ssh-config)
   --zone <ZONE>           GCP zone (default: us-east4-a)
   --name <VM_NAME>        Sandbox VM name (default: orbit-cloud-sandbox)
-  --alias <HOST_ALIAS>    SSH Host alias shown in Antigravity Desktop (default: orbit-cloud-sandbox)
-  --no-remote-rule        Skip copying remote-cloud-auth.md into sandbox ~/.gemini/antigravity/rules/
-  -h, --help              Show this help
+  --alias <HOST_ALIAS>            SSH Host alias shown in Antigravity Desktop (default: orbit-cloud-sandbox)
+  --prebake-orbit-kit <REPO_DIR>  Stream local Orbit Kit dist/scripts/layer3-configs over IAP and install on sandbox (zero GitHub creds on VM)
+  --agency-config <CONFIG_JSON>   Optional relative path inside repo (e.g. layer3-configs/examples/state-dot.agency-config.json) for --prebake-orbit-kit
+  --profile <PROFILE>             Profile for --prebake-orbit-kit (core|gov|higher-ed|all-packs|full; default: full)
+  --no-remote-rule                Skip copying remote-cloud-auth.md into sandbox ~/.gemini/antigravity/rules/
+  -h, --help                      Show this help
 EOF
 }
 
@@ -53,6 +59,9 @@ while [ $# -gt 0 ]; do
     --zone) ZONE="$2"; shift 2 ;;
     --name) VM_NAME="$2"; shift 2 ;;
     --alias) HOST_ALIAS="$2"; shift 2 ;;
+    --prebake-orbit-kit) PREBAKE_REPO_DIR="$2"; shift 2 ;;
+    --agency-config) AGENCY_CONFIG_PATH="$2"; shift 2 ;;
+    --profile) PREBAKE_PROFILE="$2"; shift 2 ;;
     --no-remote-rule) INSTALL_REMOTE_RULE=0; shift ;;
     --check) MODE="check"; shift ;;
     --stop) MODE="stop"; shift ;;
@@ -233,6 +242,41 @@ ssh -o BatchMode=yes -o ConnectTimeout=25 "${HOST_ALIAS}" '
 if [ "$MODE" = "setup" ] && [ "$INSTALL_REMOTE_RULE" -eq 1 ] && [ -f "$REMOTE_RULE_SRC" ]; then
   scp -q "$REMOTE_RULE_SRC" "${HOST_ALIAS}:~/.gemini/antigravity/rules/remote-cloud-auth.md"
   echo "Installed remote-cloud-auth.md into sandbox ~/.gemini/antigravity/rules/."
+fi
+
+# 7. Optional zero-credential Orbit Kit pre-bake over IAP SSH
+if [ "$MODE" = "setup" ] && [ -n "$PREBAKE_REPO_DIR" ]; then
+  if [ ! -d "${PREBAKE_REPO_DIR}/dist" ] || [ ! -f "${PREBAKE_REPO_DIR}/scripts/install-orbit-kit.sh" ]; then
+    echo "ERROR: --prebake-orbit-kit dir must contain dist/ and scripts/install-orbit-kit.sh: ${PREBAKE_REPO_DIR}" >&2
+    exit 1
+  fi
+  if [[ ! "$PREBAKE_PROFILE" =~ ^(core|gov|higher-ed|all-packs|full)$ ]]; then
+    echo "ERROR: Invalid --profile '${PREBAKE_PROFILE}' (expected core|gov|higher-ed|all-packs|full)." >&2
+    exit 1
+  fi
+  CONFIG_FLAG=""
+  if [ -n "$AGENCY_CONFIG_PATH" ]; then
+    if [[ ! "$AGENCY_CONFIG_PATH" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$AGENCY_CONFIG_PATH" == *".."* ]] || [[ "$AGENCY_CONFIG_PATH" == /* ]]; then
+      echo "ERROR: --agency-config must be a safe relative path inside the repo (e.g. layer3-configs/examples/state-dot.agency-config.json)." >&2
+      exit 1
+    fi
+    if [ ! -f "${PREBAKE_REPO_DIR}/${AGENCY_CONFIG_PATH}" ]; then
+      echo "ERROR: --agency-config file not found: ${PREBAKE_REPO_DIR}/${AGENCY_CONFIG_PATH}" >&2
+      exit 1
+    fi
+    CONFIG_FLAG="--config \"\$HOME/.gemini/config/.orbit-prebake/${AGENCY_CONFIG_PATH}\""
+  fi
+  echo ""
+  echo "Pre-baking Orbit Kit (${PREBAKE_PROFILE}) onto ${HOST_ALIAS} over IAP (zero GitHub creds on VM)..."
+  tar -C "$PREBAKE_REPO_DIR" -czf - dist scripts layer3-configs | ssh -o BatchMode=yes "${HOST_ALIAS}" "
+    set -euo pipefail
+    STAGE=\"\$HOME/.gemini/config/.orbit-prebake\"
+    rm -rf \"\$STAGE\" && mkdir -p \"\$STAGE\"
+    tar -xzf - -C \"\$STAGE\"
+    bash \"\$STAGE/scripts/install-orbit-kit.sh\" --local-dir \"\$STAGE\" --profile ${PREBAKE_PROFILE} --reinstall ${CONFIG_FLAG}
+    rm -rf \"\$STAGE\"
+  "
+  echo "Orbit Kit pre-bake complete on ${HOST_ALIAS}."
 fi
 
 cat <<EOF

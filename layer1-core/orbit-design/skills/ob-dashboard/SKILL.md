@@ -3,7 +3,7 @@ name: ob-dashboard
 description: Creates, connects, styles, and updates interactive executive and operational dashboards with 100% serverless rendered Side-Pane HTML Artifact previews (zero Python, zero Node server, and zero 127.0.0.1 firewall issues), 1-click standalone HTML download for Chrome/Edge, visual drag-and-drop Customize Layout editing, screenshot style emulation, federated Gemini Enterprise data pulls, and optional BigQuery/SQL live queries. Trigger on /ob-dashboard, "build a dashboard", "create a KPI tracker", or "emulate this dashboard screenshot".
 ---
 
-# AGY Dashboard Studio (`/ob-dashboard`)
+# Orbit Dashboard Studio (`/ob-dashboard`)
 
 Create clean, dynamic business dashboards that **render visually right inside Antigravity's Side Pane with zero web server, zero Python, zero Node.js, and zero `127.0.0.1` firewall issues**—and include a built-in **`Open / Download HTML ↗`** button to open directly in Chrome or Edge.
 

@@ -482,7 +482,8 @@ app.api('/api/project/dashboards', async (data) => {
   }
   const daysNum = Number(data && data.days);
   const windowDays = [7, 30, 90].includes(daysNum) ? daysNum : 30;
-  return fetchLiveProjectDashboards(rawProj, windowDays);
+  const traceDataset = String((agency && agency.config && agency.config.gcp && agency.config.gcp.traceDataset) || '').trim();
+  return fetchLiveProjectDashboards(rawProj, windowDays, { traceDataset });
 }, 'POST');
 
 app.api('/api/sandboxes/fleet', async (data) => {

@@ -51,7 +51,7 @@
     if (subEl) subEl.textContent = brandInfo.displayName;
     if (markEl && !markEl.getAttribute('data-svg-icon')) markEl.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (skillsBtn) skillsBtn.textContent = brandInfo.shortPrefix + ' Skills';
-    if (verEl) verEl.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.1.0');
+    if (verEl) verEl.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.1.1');
     render();
     return false;
   }
@@ -354,7 +354,7 @@
       el('div', { className: 'card card-row' }, [
         el('div', null, [
           el('strong', { text: 'Active Skills: ' + (state.skillCount || 0) }),
-          el('span', { className: 'muted', text: ' · Release ' + ((cfg.packs && cfg.packs.releaseTag) || 'orbit-v1.1.0') + ' · Region ' + ((cfg.gcp && cfg.gcp.region) || 'us-east4') }),
+          el('span', { className: 'muted', text: ' · Release ' + ((cfg.packs && cfg.packs.releaseTag) || 'orbit-v1.1.1') + ' · Region ' + ((cfg.gcp && cfg.gcp.region) || 'us-east4') }),
         ]),
         el('button', {
           type: 'button',
