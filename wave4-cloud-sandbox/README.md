@@ -2,6 +2,8 @@
 
 Wave 4 pairs **Antigravity Desktop (v2.39+ `This Computer -> SSH Host`)** with a zero-trust, private-IP Google Cloud sandbox inside an agency's own VPC. It provides an immediate, compliant, zero-local-footprint bridge for **FedRAMP High, DoD IL4, and CJIS** agencies today while managed Gemini Agent completes government accreditation.
 
+![Wave 4 Governed Cloud Sandbox Architecture](../docs/screenshots/orbit-wave4-cloud-sandbox.png)
+
 ## Security, Compliance & Visibility Architecture
 
 - **Zero Public Attack Surface:** Runs inside a dedicated isolated custom VPC (`orbit-sandbox-vpc`, `/24` private subnet) with `--no-address` (zero external IP), Private Google Access, logged Cloud NAT egress, and an IAP-only ingress firewall (`35.235.240.0/20` -> `tcp:22`) bound strictly to the sandbox service account. Zero modifications to existing VPCs, Cloud Run services, or Gemini Enterprise deployments.
@@ -48,6 +50,8 @@ bash wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh \
 2. Click **`This Computer`** above the prompt box.
 3. Choose **`SSH Host` -> `orbit-cloud-sandbox`**.
 4. Open `~/workspace` on the remote cloud sandbox and run any workflow.
+
+![Live Antigravity Desktop connected to Wave 4 Cloud Sandbox](../docs/screenshots/orbit-wave4-live-sandbox.jpg)
 
 ### Step 5: Inspect Fleet Visibility, Park, or Tear Down
 
