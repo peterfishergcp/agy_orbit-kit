@@ -116,6 +116,15 @@ When agencies enable the optional Zone 2 Cloud Run + IAP Skill Hub, every builde
 
 ![Tier B Agency Skill Hub Static Security Pre-Screen](docs/screenshots/orbit-tier-b-prescreen.jpg)
 
+### 6. Wave 4 - Governed Cloud Sandbox (Zero-Local-Footprint Compliance Bridge)
+Antigravity Desktop (v2.39+) connects over Identity-Aware Proxy (IAP) and OS Login IAM directly to a private-IP Shielded VM inside an agency's own VPC (`--no-address`, optional CMEK & AMD SEV Confidential Compute, GCP fiber backbone speed, Ops Agent + Linux `auditd` telemetry into Cloud Logging, and `$0/hr` automatic idle parking).
+
+![Wave 4 Governed Cloud Sandbox Architecture](docs/screenshots/orbit-wave4-cloud-sandbox.png)
+
+*Validated live on macOS Antigravity Desktop (`SSH: orbit-cloud-sandbox`) running Orbit Kit `orbit-v1.0.1` and StateDOT branding inside an isolated private-IP GCP VPC with zero agency files written to the laptop:*
+
+![Live Antigravity Desktop connected to Wave 4 Cloud Sandbox](docs/screenshots/orbit-wave4-live-sandbox.jpg)
+
 ---
 
 ## Modular Three-Tier Bundles
