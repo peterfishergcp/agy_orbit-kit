@@ -33,6 +33,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -57,3 +58,7 @@ jobs:
           bash -n tier-b-agency-hub/deploy/deploy-cloudrun.sh
           bash -n tier-b-agency-hub/deploy/upgrade-hub.sh
           bash -n mdm-templates/macos-jamf/deploy-agency-config.sh
+          bash -n wave4-cloud-sandbox/deploy/deploy-sandbox.sh
+          bash -n wave4-cloud-sandbox/deploy/workstations-reference.sh
+          bash -n wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh
+          bash -n wave4-cloud-sandbox/scripts/sandbox-startup.sh

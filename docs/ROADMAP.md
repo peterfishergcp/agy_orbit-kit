@@ -17,3 +17,10 @@
 - Optionally wire `deploy/bigquery-views.sql` and a versioned GCS bucket for immutable approved skill blobs.
 - For multi-replica high availability, swap `hub-state.json` persistence in `tier-b-agency-hub/src/store.mjs` to Firestore transactions (noted in the source file).
 - Future Layer 2 pack candidates: Public Health, K-12 District Operations, and Transportation/Infrastructure.
+
+## Wave 4 - Governed Cloud Sandboxes & Fleet Visibility (`wave4-cloud-sandbox/`)
+- **Compliance bridge today:** Pairs Antigravity Desktop 2.39+ (`This Computer -> SSH Host`) with a zero-trust, private-IP Google Cloud sandbox inside an agency-owned VPC, delivering a FedRAMP High / DoD IL4 / CJIS ready zero-local-footprint workbench while managed Gemini Agent completes government accreditation.
+- **Tier 1 (Immediate Pilot / $0 Idle Control-Plane Fee):** Isolated custom VPC (`orbit-sandbox-vpc`), private subnet (`--no-address`) + Private Google Access + logged Cloud NAT, IAP-only SSH ingress (`35.235.240.0/20`), OS Login IAM SSH, Shielded VM (Secure Boot + vTPM + Integrity Monitoring), least-privilege `orbit-sandbox-sa`, Google Cloud Ops Agent + Linux `auditd`, and a 60-minute idle auto-stop timer (`wave4-cloud-sandbox/deploy/deploy-sandbox.sh` + `wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh`).
+- **Tier 2 (Managed Multi-User Fleet, GA):** Hardened Cloud Workstations (`--disable-public-ip-addresses`, Shielded VM, `--enable-audit-agent`, `--pool-size=0`, optional Confidential Compute / CMEK) via `wave4-cloud-sandbox/deploy/workstations-reference.sh`.
+- **Visibility & Fleet Governance:** Read-only Cloud Logging / Log Analytics SQL views (`wave4-cloud-sandbox/monitoring/sandbox-visibility-views.sql`) covering IAP tunnel sessions, host `auditd` telemetry, Shielded VM boot integrity, and Cloud NAT egress anomalies, designed to plug directly into Orbit Admin Dashboards.
+- **Tier 3 (Horizon):** Ephemeral per-task Agent Sandbox on GKE / managed Agent Compute Engine (ACE) for autonomous background workloads.

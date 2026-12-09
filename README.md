@@ -49,6 +49,12 @@ Reinstall Orbit Kit for Antigravity (Full Profile) and restart Orbit Admin from 
 Uninstall Orbit Kit for Antigravity from GitHub repo peterfishergcp/agy_orbit-kit (keep my personal skills and memory)
 ```
 
+**Wave 4 Cloud Sandbox Demo (macOS / Linux -> Antigravity `SSH Host`)** *(connects Antigravity Desktop 2.39+ over IAP + OS Login to an isolated private-IP Shielded VM with Ops Agent + `auditd` visibility and 60-minute idle auto-stop - bridging FedRAMP High / DoD IL4 / CJIS agencies until managed Gemini Agent accreditation)*:
+```text
+Deploy and connect the Wave 4 Governed Cloud Sandbox from GitHub repo peterfishergcp/agy_orbit-kit for my GCP project <YOUR_PROJECT_ID> (show dry-run first)
+```
+See [`wave4-cloud-sandbox/README.md`](wave4-cloud-sandbox/README.md) for the turnkey Mac connector (`wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh`), fleet visibility SQL queries, and Tier 2 Cloud Workstations reference.
+
 After installing, reinstalling, or uninstalling, **Reload Window or restart Antigravity Desktop** if sidebar panels do not refresh automatically.
 
 <details>

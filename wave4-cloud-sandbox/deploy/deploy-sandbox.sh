@@ -1,0 +1,311 @@
+#!/usr/bin/env bash
+# Copyright 2026 Google LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# Wave 4 Cloud Sandbox Provisioner (Tier 1: Private-IP Shielded GCE VM + IAP + OS Login)
+# Safe-by-default: prints dry-run + rollback plan unless --apply is explicitly passed.
+#
+# Guardrails enforced:
+#   - Isolated custom VPC (zero changes to existing default VPCs, Cloud Run, or GE apps)
+#   - Zero external/public IP address (--no-address)
+#   - IAP-only ingress firewall (35.235.240.0/20 tcp:22) bound to dedicated SA
+#   - Shielded VM (Secure Boot + vTPM + Integrity Monitoring) + OS Login IAM auth
+#   - Dedicated least-privilege SA (logging.logWriter + monitoring.metricWriter only)
+#   - No Default Compute SA, no SA JSON keys, no CMEK required by default (optional flag)
+#   - Ops Agent + Linux auditd + 60-minute idle auto-stop ($0/hr compute when parked)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STARTUP_SCRIPT="${SCRIPT_DIR}/../scripts/sandbox-startup.sh"
+
+PROJECT_ID="${ORBIT_SANDBOX_PROJECT:-}"
+REGION="us-east4"
+ZONE="us-east4-a"
+VM_NAME="orbit-cloud-sandbox"
+MACHINE_TYPE="e2-standard-4"
+DISK_SIZE="50GB"
+VPC_NAME="orbit-sandbox-vpc"
+SUBNET_NAME="orbit-sandbox-subnet"
+SUBNET_RANGE="10.240.0.0/24"
+ROUTER_NAME="orbit-sandbox-router"
+NAT_NAME="orbit-sandbox-nat"
+FIREWALL_NAME="orbit-sandbox-allow-iap-ssh"
+SA_NAME="orbit-sandbox-sa"
+IDLE_MINUTES="60"
+CONFIDENTIAL_COMPUTE=0
+KMS_KEY=""
+MODE="dry-run" # dry-run | apply | status | teardown
+
+usage() {
+  cat <<'EOF'
+Usage:
+  bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh --project <PROJECT_ID> [options]
+
+Modes (default: --dry-run):
+  --dry-run                    Print exact gcloud commands + rollback plan without mutating GCP
+  --apply                      Execute provisioning inside an isolated custom VPC
+  --status                     Read-only fleet visibility & compliance posture check
+  --teardown                   Cleanly delete sandbox VM, isolated VPC/NAT/firewall, and sandbox SA
+
+Options:
+  --project <PROJECT_ID>       Target GCP project ID (required)
+  --region <REGION>            GCP region (default: us-east4)
+  --zone <ZONE>                GCP zone (default: us-east4-a)
+  --name <VM_NAME>             Sandbox VM name (default: orbit-cloud-sandbox)
+  --machine-type <TYPE>        Machine type (default: e2-standard-4; use n2d-standard-4 for Confidential VM)
+  --disk-size <SIZE>           Boot disk size (default: 50GB)
+  --idle-minutes <N>           Auto-stop after N idle minutes; 0 disables (default: 60)
+  --with-confidential-compute  Enable AMD SEV Confidential Compute (requires n2d/c2d/c3 machine type)
+  --kms-key <FULL_KEY_URI>     Optional CMEK key for boot disk (omitted by default)
+  -h, --help                   Show this help
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --project) PROJECT_ID="$2"; shift 2 ;;
+    --region) REGION="$2"; shift 2 ;;
+    --zone) ZONE="$2"; shift 2 ;;
+    --name) VM_NAME="$2"; shift 2 ;;
+    --machine-type) MACHINE_TYPE="$2"; shift 2 ;;
+    --disk-size) DISK_SIZE="$2"; shift 2 ;;
+    --idle-minutes) IDLE_MINUTES="$2"; shift 2 ;;
+    --with-confidential-compute) CONFIDENTIAL_COMPUTE=1; shift ;;
+    --kms-key) KMS_KEY="$2"; shift 2 ;;
+    --dry-run) MODE="dry-run"; shift ;;
+    --apply) MODE="apply"; shift ;;
+    --status) MODE="status"; shift ;;
+    --teardown) MODE="teardown"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown argument: $1" >&2; usage; exit 1 ;;
+  esac
+done
+
+if [ -z "$PROJECT_ID" ]; then
+  echo "ERROR: --project <PROJECT_ID> is required (never hardcoded)." >&2
+  usage
+  exit 1
+fi
+
+if ! [[ "$PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]]; then
+  echo "ERROR: Invalid GCP project ID format: $PROJECT_ID" >&2
+  exit 1
+fi
+
+if [ "$CONFIDENTIAL_COMPUTE" -eq 1 ] && [[ "$MACHINE_TYPE" == e2-* ]]; then
+  echo "ERROR: --with-confidential-compute is incompatible with $MACHINE_TYPE. Use --machine-type n2d-standard-4 (or c2d/c3)." >&2
+  exit 1
+fi
+
+SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+
+if [ "$MODE" = "status" ]; then
+  echo "=== Orbit Wave 4 Cloud Sandbox Fleet Visibility ($PROJECT_ID) ==="
+  gcloud compute instances list \
+    --project="$PROJECT_ID" \
+    --filter="labels.wave=wave4-cloud-sandbox" \
+    --format="table(name,zone.basename(),status,machineType.basename(),networkInterfaces[0].networkIP:label=PRIVATE_IP,networkInterfaces[0].accessConfigs[0].natIP.yesno(no=NONE):label=PUBLIC_IP,shieldedInstanceConfig.enableSecureBoot:label=SECURE_BOOT,serviceAccounts[0].email:label=SERVICE_ACCOUNT)" \
+    --quiet
+
+  echo ""
+  echo "=== Recent Cloud Logging Audit Commands (Copy/Run Read-Only) ==="
+  echo "# IAP TCP SSH tunnel events:"
+  echo "gcloud logging read 'protoPayload.serviceName=\"iap.googleapis.com\"' --project=${PROJECT_ID} --limit=15 --format='table(timestamp,protoPayload.authenticationInfo.principalEmail,protoPayload.methodName)'"
+  echo ""
+  echo "# Host Linux auditd + Ops Agent telemetry:"
+  echo "gcloud logging read 'logName:\"orbit_auditd\" OR logName:\"orbit_auth\" OR logName:\"orbit_lifecycle\"' --project=${PROJECT_ID} --limit=20 --format='table(timestamp,logName.basename(),jsonPayload.message)'"
+  exit 0
+fi
+
+print_plan() {
+  cat <<EOF
+========================================================================
+Orbit Wave 4 Cloud Sandbox Plan (${MODE^^})
+========================================================================
+Project:       ${PROJECT_ID}
+Region / Zone: ${REGION} / ${ZONE}
+Sandbox VM:    ${VM_NAME} (${MACHINE_TYPE}, ${DISK_SIZE}, Debian 12 Shielded VM)
+Network:       Isolated VPC ${VPC_NAME} / ${SUBNET_NAME} (${SUBNET_RANGE}, Private IP ONLY)
+Ingress:       IAP TCP Tunnel ONLY (35.235.240.0/20 -> tcp:22, target SA bound)
+Egress:        Private Google Access + Logged Cloud NAT (${NAT_NAME})
+Identity:      OS Login IAM SSH + least-privilege SA (${SA_EMAIL})
+Telemetry:     VPC Flow Logs + NAT Logs + Firewall Logs + Ops Agent + Linux auditd
+Cost Control:  Idle auto-stop after ${IDLE_MINUTES} min (\$0/hr compute when parked)
+Confidential:  $([ "$CONFIDENTIAL_COMPUTE" -eq 1 ] && echo "ENABLED (AMD SEV)" || echo "Off (optional upgrade)")
+CMEK Key:      $([ -n "$KMS_KEY" ] && echo "$KMS_KEY" || echo "Google-managed encryption (optional upgrade)")
+Blast Radius:  Zero modifications to default VPC, Cloud Run, or Gemini Enterprise apps
+========================================================================
+
+[1/7] Create isolated custom VPC:
+  gcloud compute networks create ${VPC_NAME} --project=${PROJECT_ID} --subnet-mode=custom --bgp-routing-mode=regional --quiet
+
+[2/7] Create private subnet with Private Google Access + VPC Flow Logs:
+  gcloud compute networks subnets create ${SUBNET_NAME} --project=${PROJECT_ID} --network=${VPC_NAME} --region=${REGION} --range=${SUBNET_RANGE} --enable-private-ip-google-access --enable-flow-logs --quiet
+
+[3/7] Create Cloud Router + logged Cloud NAT for private outbound updates:
+  gcloud compute routers create ${ROUTER_NAME} --project=${PROJECT_ID} --network=${VPC_NAME} --region=${REGION} --quiet
+  gcloud compute routers nats create ${NAT_NAME} --project=${PROJECT_ID} --router=${ROUTER_NAME} --region=${REGION} --auto-allocate-nat-external-ips --nat-custom-subnet-ip-ranges=${SUBNET_NAME} --enable-logging --quiet
+
+[4/7] Create dedicated least-privilege sandbox SA (zero Default Compute SA, zero JSON keys):
+  gcloud iam service-accounts create ${SA_NAME} --project=${PROJECT_ID} --display-name="Orbit Wave 4 Cloud Sandbox SA" --quiet
+  gcloud projects add-iam-policy-binding ${PROJECT_ID} --member="serviceAccount:${SA_EMAIL}" --role="roles/logging.logWriter" --condition=None --quiet
+  gcloud projects add-iam-policy-binding ${PROJECT_ID} --member="serviceAccount:${SA_EMAIL}" --role="roles/monitoring.metricWriter" --condition=None --quiet
+
+[5/7] Create IAP-only SSH ingress firewall rule (35.235.240.0/20 -> tcp:22, logged):
+  gcloud compute firewall-rules create ${FIREWALL_NAME} --project=${PROJECT_ID} --network=${VPC_NAME} --direction=INGRESS --action=ALLOW --rules=tcp:22 --source-ranges=35.235.240.0/20 --target-service-accounts=${SA_EMAIL} --enable-logging --quiet
+
+[6/7] Create hardened Private-IP Shielded VM with OS Login + Ops Agent + auditd + idle auto-stop:
+  gcloud compute instances create ${VM_NAME} --project=${PROJECT_ID} --zone=${ZONE} --machine-type=${MACHINE_TYPE} --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=${DISK_SIZE} --boot-disk-type=pd-balanced --subnet=${SUBNET_NAME} --no-address --service-account=${SA_EMAIL} --scopes=logging-write,monitoring-write --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring --metadata=enable-oslogin=TRUE,orbit-idle-minutes=${IDLE_MINUTES} --metadata-from-file=startup-script=${STARTUP_SCRIPT} --labels=managed-by=orbit-kit,wave=wave4-cloud-sandbox,compliance=fedramp-high-il4-cjis-ready --quiet
+
+[7/7] Rollback / Teardown Plan:
+  bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh --project ${PROJECT_ID} --region ${REGION} --zone ${ZONE} --name ${VM_NAME} --teardown
+EOF
+}
+
+if [ "$MODE" = "dry-run" ]; then
+  print_plan
+  echo ""
+  echo "Dry-run complete (zero resources modified). Pass --apply to deploy."
+  exit 0
+fi
+
+if [ "$MODE" = "teardown" ]; then
+  echo "=== Tearing down Orbit Wave 4 Cloud Sandbox in ${PROJECT_ID} ==="
+  gcloud compute instances delete "${VM_NAME}" --project="${PROJECT_ID}" --zone="${ZONE}" --quiet || true
+  gcloud compute firewall-rules delete "${FIREWALL_NAME}" --project="${PROJECT_ID}" --quiet || true
+  gcloud compute routers nats delete "${NAT_NAME}" --router="${ROUTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
+  gcloud compute routers delete "${ROUTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
+  gcloud compute networks subnets delete "${SUBNET_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
+  gcloud compute networks delete "${VPC_NAME}" --project="${PROJECT_ID}" --quiet || true
+  gcloud projects remove-iam-policy-binding "${PROJECT_ID}" --member="serviceAccount:${SA_EMAIL}" --role="roles/logging.logWriter" --quiet || true
+  gcloud projects remove-iam-policy-binding "${PROJECT_ID}" --member="serviceAccount:${SA_EMAIL}" --role="roles/monitoring.metricWriter" --quiet || true
+  gcloud iam service-accounts delete "${SA_EMAIL}" --project="${PROJECT_ID}" --quiet || true
+  echo "Teardown complete. No other VPCs, Cloud Run services, or GE apps were touched."
+  exit 0
+fi
+
+# --apply mode
+if [ ! -f "$STARTUP_SCRIPT" ]; then
+  echo "ERROR: Missing startup script at $STARTUP_SCRIPT" >&2
+  exit 1
+fi
+
+print_plan
+echo ""
+echo "Applying Wave 4 Cloud Sandbox deployment..."
+
+# 1. VPC
+if ! gcloud compute networks describe "${VPC_NAME}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  gcloud compute networks create "${VPC_NAME}" \
+    --project="${PROJECT_ID}" \
+    --subnet-mode=custom \
+    --bgp-routing-mode=regional \
+    --description="Isolated custom VPC for Orbit Kit Wave 4 Cloud Sandboxes" \
+    --quiet
+fi
+
+# 2. Subnet
+if ! gcloud compute networks subnets describe "${SUBNET_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  gcloud compute networks subnets create "${SUBNET_NAME}" \
+    --project="${PROJECT_ID}" \
+    --network="${VPC_NAME}" \
+    --region="${REGION}" \
+    --range="${SUBNET_RANGE}" \
+    --enable-private-ip-google-access \
+    --enable-flow-logs \
+    --description="Private-IP-only subnet for Orbit Wave 4 Cloud Sandboxes" \
+    --quiet
+fi
+
+# 3. Cloud Router + Cloud NAT
+if ! gcloud compute routers describe "${ROUTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  gcloud compute routers create "${ROUTER_NAME}" \
+    --project="${PROJECT_ID}" \
+    --network="${VPC_NAME}" \
+    --region="${REGION}" \
+    --quiet
+fi
+if ! gcloud compute routers nats describe "${NAT_NAME}" --router="${ROUTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  gcloud compute routers nats create "${NAT_NAME}" \
+    --project="${PROJECT_ID}" \
+    --router="${ROUTER_NAME}" \
+    --region="${REGION}" \
+    --auto-allocate-nat-external-ips \
+    --nat-custom-subnet-ip-ranges="${SUBNET_NAME}" \
+    --enable-logging \
+    --quiet
+fi
+
+# 4. Dedicated least-privilege SA
+if ! gcloud iam service-accounts describe "${SA_EMAIL}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  gcloud iam service-accounts create "${SA_NAME}" \
+    --project="${PROJECT_ID}" \
+    --display-name="Orbit Wave 4 Cloud Sandbox SA" \
+    --description="Least-privilege telemetry SA for Wave 4 Cloud Sandboxes" \
+    --quiet
+  # Brief propagation pause for newly created SA before IAM/firewall bindings
+  sleep 8
+fi
+
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/logging.logWriter" \
+  --condition=None \
+  --quiet >/dev/null
+
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/monitoring.metricWriter" \
+  --condition=None \
+  --quiet >/dev/null
+
+# 5. IAP-only SSH firewall rule
+if ! gcloud compute firewall-rules describe "${FIREWALL_NAME}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  gcloud compute firewall-rules create "${FIREWALL_NAME}" \
+    --project="${PROJECT_ID}" \
+    --network="${VPC_NAME}" \
+    --direction=INGRESS \
+    --action=ALLOW \
+    --rules=tcp:22 \
+    --source-ranges=35.235.240.0/20 \
+    --target-service-accounts="${SA_EMAIL}" \
+    --enable-logging \
+    --description="Allow SSH strictly via Google Identity-Aware Proxy TCP forwarding" \
+    --quiet
+fi
+
+# 6. Hardened Private-IP Shielded VM
+if ! gcloud compute instances describe "${VM_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
+  EXTRA_FLAGS=()
+  if [ "$CONFIDENTIAL_COMPUTE" -eq 1 ]; then
+    EXTRA_FLAGS+=(--confidential-compute --maintenance-policy=TERMINATE)
+  fi
+  if [ -n "$KMS_KEY" ]; then
+    EXTRA_FLAGS+=(--boot-disk-kms-key="$KMS_KEY")
+  fi
+  gcloud compute instances create "${VM_NAME}" \
+    --project="${PROJECT_ID}" \
+    --zone="${ZONE}" \
+    --machine-type="${MACHINE_TYPE}" \
+    --image-family=debian-12 \
+    --image-project=debian-cloud \
+    --boot-disk-size="${DISK_SIZE}" \
+    --boot-disk-type=pd-balanced \
+    --subnet="${SUBNET_NAME}" \
+    --no-address \
+    --service-account="${SA_EMAIL}" \
+    --scopes=logging-write,monitoring-write \
+    --shielded-secure-boot \
+    --shielded-vtpm \
+    --shielded-integrity-monitoring \
+    --metadata="enable-oslogin=TRUE,orbit-idle-minutes=${IDLE_MINUTES}" \
+    --metadata-from-file="startup-script=${STARTUP_SCRIPT}" \
+    --labels="managed-by=orbit-kit,wave=wave4-cloud-sandbox,compliance=fedramp-high-il4-cjis-ready" \
+    "${EXTRA_FLAGS[@]}" \
+    --quiet
+fi
+
+echo ""
+echo "Deployment complete. Run the Mac/Linux Antigravity connector next:"
+echo "  bash wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh --project ${PROJECT_ID} --zone ${ZONE} --name ${VM_NAME}"
