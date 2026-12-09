@@ -980,11 +980,22 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
     `AND (STRING(attributes['gen_ai.request.model']) IS NOT NULL OR STARTS_WITH(name, 'generate_content')) ` +
     `GROUP BY model ORDER BY calls DESC LIMIT 15`;
 
-  const [dsRes, engRes, ulRes, lcRes, billRes, projRes, runRes, iamRes, bqSumRes, bqTopRes, bqGeModelsRes, baicTokenomics] = await Promise.all([
+  const [
+    dsGlobalRes, dsUsRes,
+    engGlobalRes, engUsRes,
+    ulGlobalRes, ulUsRes,
+    lcGlobalRes, lcUsRes,
+    billRes, projRes, runRes, iamRes,
+    bqSumRes, bqTopRes, bqGeModelsRes, baicTokenomics,
+  ] = await Promise.all([
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/collections/default_collection/dataStores?pageSize=100`, auth.token, cleanProj),
+    gcpGetJson(`https://us-discoveryengine.googleapis.com/v1/projects/${encProj}/locations/us/collections/default_collection/dataStores?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/collections/default_collection/engines?pageSize=100`, auth.token, cleanProj),
+    gcpGetJson(`https://us-discoveryengine.googleapis.com/v1/projects/${encProj}/locations/us/collections/default_collection/engines?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/userStores/default_user_store/userLicenses?pageSize=200`, auth.token, cleanProj),
+    gcpGetJson(`https://us-discoveryengine.googleapis.com/v1/projects/${encProj}/locations/us/userStores/default_user_store/userLicenses?pageSize=200`, auth.token, cleanProj),
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/licenseConfigs?pageSize=100`, auth.token, cleanProj),
+    gcpGetJson(`https://us-discoveryengine.googleapis.com/v1/projects/${encProj}/locations/us/licenseConfigs?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://cloudbilling.googleapis.com/v1/projects/${encProj}/billingInfo`, auth.token, cleanProj),
     gcpGetJson(`https://cloudresourcemanager.googleapis.com/v3/projects/${encProj}`, auth.token, cleanProj),
     gcpGetJson(`https://run.googleapis.com/v2/projects/${encProj}/locations/-/services?pageSize=100`, auth.token, cleanProj),
@@ -995,84 +1006,166 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
     fetchBaicTokenomics(cleanProj, auth.token, days, baicSource),
   ]);
 
+  const dsRes = { ok: dsGlobalRes.ok || dsUsRes.ok, error: dsGlobalRes.error || dsUsRes.error || '' };
+  const engRes = { ok: engGlobalRes.ok || engUsRes.ok, error: engGlobalRes.error || engUsRes.error || '' };
+  const ulRes = { ok: ulGlobalRes.ok || ulUsRes.ok, error: ulGlobalRes.error || ulUsRes.error || '' };
+  const lcRes = { ok: lcGlobalRes.ok || lcUsRes.ok, error: lcGlobalRes.error || lcUsRes.error || '' };
+
+  const activeDeLocations = [];
+  const hasGlobal =
+    (dsGlobalRes.ok && Array.isArray(dsGlobalRes.data.dataStores) && dsGlobalRes.data.dataStores.length > 0) ||
+    (engGlobalRes.ok && Array.isArray(engGlobalRes.data.engines) && engGlobalRes.data.engines.length > 0) ||
+    (lcGlobalRes.ok && Array.isArray(lcGlobalRes.data.licenseConfigs) && lcGlobalRes.data.licenseConfigs.length > 0);
+  const hasUs =
+    (dsUsRes.ok && Array.isArray(dsUsRes.data.dataStores) && dsUsRes.data.dataStores.length > 0) ||
+    (engUsRes.ok && Array.isArray(engUsRes.data.engines) && engUsRes.data.engines.length > 0) ||
+    (lcUsRes.ok && Array.isArray(lcUsRes.data.licenseConfigs) && lcUsRes.data.licenseConfigs.length > 0);
+  if (hasGlobal) activeDeLocations.push('global');
+  if (hasUs) activeDeLocations.push('us');
+  if (activeDeLocations.length === 0 && (dsRes.ok || engRes.ok || lcRes.ok)) activeDeLocations.push('global');
+
   const nowMs = Date.now();
   const dayMs = 86400 * 1000;
 
-  // 1. License configs & Managed Users (with explicit freeTrial vs paid distinction)
-  const rawConfigs = lcRes.ok && Array.isArray(lcRes.data.licenseConfigs) ? lcRes.data.licenseConfigs : [];
-  const licenseConfigs = rawConfigs.map((c) => ({
-    id: String(c.name || '').split('/').pop() || 'config',
-    licenseCount: Number(c.licenseCount) || 0,
-    tier: String(c.subscriptionTier || 'UNSPECIFIED').replace(/^SUBSCRIPTION_TIER_/, ''),
-    state: String(c.state || 'UNKNOWN'),
-    term: String(c.subscriptionTerm || '').replace(/^SUBSCRIPTION_TERM_/, ''),
-    freeTrial: Boolean(c.freeTrial),
-    geminiBundle: Boolean(c.geminiBundle),
-  }));
+  // 1. License configs (deduplicated by config ID across global + us so seats are NEVER double-counted)
+  const lcById = new Map();
+  for (const [loc, res] of [['global', lcGlobalRes], ['us', lcUsRes]]) {
+    const list = res.ok && Array.isArray(res.data.licenseConfigs) ? res.data.licenseConfigs : [];
+    for (const c of list) {
+      const id = String(c.name || '').split('/').pop() || 'config';
+      const entry = {
+        id,
+        licenseCount: Number(c.licenseCount) || 0,
+        tier: String(c.subscriptionTier || 'UNSPECIFIED').replace(/^SUBSCRIPTION_TIER_/, ''),
+        state: String(c.state || 'UNKNOWN'),
+        term: String(c.subscriptionTerm || '').replace(/^SUBSCRIPTION_TERM_/, ''),
+        freeTrial: Boolean(c.freeTrial),
+        geminiBundle: Boolean(c.geminiBundle),
+        locations: [loc],
+      };
+      const prev = lcById.get(id);
+      if (!prev) {
+        lcById.set(id, entry);
+      } else {
+        const mergedLocs = Array.from(new Set([...prev.locations, loc]));
+        const pickNew = (entry.state === 'ACTIVE' && prev.state !== 'ACTIVE') ||
+          (entry.state === prev.state && entry.licenseCount > prev.licenseCount);
+        lcById.set(id, { ...(pickNew ? entry : prev), locations: mergedLocs });
+      }
+    }
+  }
+  const licenseConfigs = Array.from(lcById.values());
   const activeConfigs = licenseConfigs.filter((c) => c.state === 'ACTIVE');
   const provisionedSeats = activeConfigs.reduce((acc, c) => acc + c.licenseCount, 0);
   const trialSeats = activeConfigs.filter((c) => c.freeTrial).reduce((acc, c) => acc + c.licenseCount, 0);
   const paidSeats = activeConfigs.filter((c) => !c.freeTrial).reduce((acc, c) => acc + c.licenseCount, 0);
 
-  const rawUsers = ulRes.ok && Array.isArray(ulRes.data.userLicenses) ? ulRes.data.userLicenses : [];
+  // Managed Users (deduplicated by lowercase userPrincipal across global + us; keep ASSIGNED & newest login)
+  const usersByKey = new Map();
+  for (const [loc, res] of [['global', ulGlobalRes], ['us', ulUsRes]]) {
+    const list = res.ok && Array.isArray(res.data.userLicenses) ? res.data.userLicenses : [];
+    for (const u of list) {
+      const principal = String(u.userPrincipal || '(unknown)').trim();
+      const key = principal.toLowerCase();
+      const stateStr = String(u.licenseAssignmentState || 'UNKNOWN');
+      const loginMs = u.lastLoginTime ? Date.parse(u.lastLoginTime) : NaN;
+      const daysSinceLogin = Number.isFinite(loginMs) ? Math.floor((nowMs - loginMs) / dayMs) : null;
+      const candidate = {
+        principal,
+        state: stateStr,
+        licenseConfig: String(u.licenseConfig || '').split('/').pop() || '',
+        createdAt: String(u.createTime || '').slice(0, 10),
+        lastLoginAt: u.lastLoginTime ? String(u.lastLoginTime).slice(0, 10) : 'Never',
+        daysSinceLogin,
+        _loginMs: Number.isFinite(loginMs) ? loginMs : -1,
+        locations: [loc],
+      };
+      const prev = usersByKey.get(key);
+      if (!prev) {
+        usersByKey.set(key, candidate);
+      } else {
+        const mergedLocs = Array.from(new Set([...prev.locations, loc]));
+        const bestState = prev.state === 'ASSIGNED' || candidate.state === 'ASSIGNED' ? 'ASSIGNED' : prev.state;
+        const newer = candidate._loginMs > prev._loginMs ? candidate : prev;
+        usersByKey.set(key, {
+          ...newer,
+          state: bestState,
+          locations: mergedLocs,
+        });
+      }
+    }
+  }
   let assignedSeats = 0;
   let active30dUsers = 0;
   let active90dUsers = 0;
-  const users = rawUsers.map((u) => {
-    const stateStr = String(u.licenseAssignmentState || 'UNKNOWN');
-    if (stateStr === 'ASSIGNED') assignedSeats++;
-    const loginMs = u.lastLoginTime ? Date.parse(u.lastLoginTime) : NaN;
-    const daysSinceLogin = Number.isFinite(loginMs) ? Math.floor((nowMs - loginMs) / dayMs) : null;
-    if (daysSinceLogin !== null && daysSinceLogin <= 30) active30dUsers++;
-    if (daysSinceLogin !== null && daysSinceLogin <= 90) active90dUsers++;
+  const users = Array.from(usersByKey.values()).map((u) => {
+    if (u.state === 'ASSIGNED') assignedSeats++;
+    if (u.daysSinceLogin !== null && u.daysSinceLogin <= 30) active30dUsers++;
+    if (u.daysSinceLogin !== null && u.daysSinceLogin <= 90) active90dUsers++;
     return {
-      principal: String(u.userPrincipal || '(unknown)'),
-      state: stateStr,
-      licenseConfig: String(u.licenseConfig || '').split('/').pop() || '',
-      createdAt: String(u.createTime || '').slice(0, 10),
-      lastLoginAt: u.lastLoginTime ? String(u.lastLoginTime).slice(0, 10) : 'Never',
-      daysSinceLogin,
+      principal: u.principal,
+      state: u.state,
+      licenseConfig: u.licenseConfig,
+      createdAt: u.createdAt,
+      lastLoginAt: u.lastLoginAt,
+      daysSinceLogin: u.daysSinceLogin,
+      locations: u.locations,
     };
   });
 
-  // 2. Engines & Data Stores
-  const rawEngines = engRes.ok && Array.isArray(engRes.data.engines) ? engRes.data.engines : [];
+  // 2. Engines & Data Stores (union across global + us, keyed by "<location>:<id>")
   const dsToEngines = new Map();
-  const engines = rawEngines.map((e) => {
-    const id = String(e.name || '').split('/').pop() || 'engine';
-    const displayName = String(e.displayName || id);
-    const dsIds = Array.isArray(e.dataStoreIds) ? e.dataStoreIds : [];
-    for (const dsId of dsIds) {
-      if (!dsToEngines.has(dsId)) dsToEngines.set(dsId, []);
-      dsToEngines.get(dsId).push(displayName);
+  const enginesByKey = new Map();
+  for (const [loc, res] of [['global', engGlobalRes], ['us', engUsRes]]) {
+    const list = res.ok && Array.isArray(res.data.engines) ? res.data.engines : [];
+    for (const e of list) {
+      const id = String(e.name || '').split('/').pop() || 'engine';
+      const key = `${loc}:${id}`;
+      if (enginesByKey.has(key)) continue;
+      const displayName = String(e.displayName || id);
+      const dsIds = Array.isArray(e.dataStoreIds) ? e.dataStoreIds : [];
+      for (const dsId of dsIds) {
+        const dsKey = `${loc}:${dsId}`;
+        if (!dsToEngines.has(dsKey)) dsToEngines.set(dsKey, []);
+        dsToEngines.get(dsKey).push(displayName);
+      }
+      enginesByKey.set(key, {
+        id,
+        location: loc,
+        displayName,
+        solutionType: String(e.solutionType || '').replace(/^SOLUTION_TYPE_/, ''),
+        dataStoreCount: dsIds.length,
+        createdAt: String(e.createTime || '').slice(0, 10),
+      });
     }
-    return {
-      id,
-      displayName,
-      solutionType: String(e.solutionType || '').replace(/^SOLUTION_TYPE_/, ''),
-      dataStoreCount: dsIds.length,
-      createdAt: String(e.createTime || '').slice(0, 10),
-    };
-  });
+  }
+  const engines = Array.from(enginesByKey.values());
 
-  const rawStores = dsRes.ok && Array.isArray(dsRes.data.dataStores) ? dsRes.data.dataStores : [];
+  const storesByKey = new Map();
   let sdpProtectedCount = 0;
-  const dataStores = rawStores.map((d) => {
-    const id = String(d.name || '').split('/').pop() || 'datastore';
-    const hasSdp = Boolean(d.dataProtectionPolicy && Object.keys(d.dataProtectionPolicy).length > 0);
-    if (hasSdp) sdpProtectedCount++;
-    return {
-      id,
-      displayName: String(d.displayName || id),
-      vertical: String(d.industryVertical || 'GENERIC'),
-      solutions: Array.isArray(d.solutionTypes)
-        ? d.solutionTypes.map((s) => String(s).replace(/^SOLUTION_TYPE_/, '')).join(', ')
-        : '',
-      engines: (dsToEngines.get(id) || []).join(', ') || 'Unattached',
-      sdpProtected: hasSdp,
-      createdAt: String(d.createTime || '').slice(0, 10),
-    };
-  });
+  for (const [loc, res] of [['global', dsGlobalRes], ['us', dsUsRes]]) {
+    const list = res.ok && Array.isArray(res.data.dataStores) ? res.data.dataStores : [];
+    for (const d of list) {
+      const id = String(d.name || '').split('/').pop() || 'datastore';
+      const key = `${loc}:${id}`;
+      if (storesByKey.has(key)) continue;
+      const hasSdp = Boolean(d.dataProtectionPolicy && Object.keys(d.dataProtectionPolicy).length > 0);
+      if (hasSdp) sdpProtectedCount++;
+      storesByKey.set(key, {
+        id,
+        location: loc,
+        displayName: String(d.displayName || id),
+        vertical: String(d.industryVertical || 'GENERIC'),
+        solutions: Array.isArray(d.solutionTypes)
+          ? d.solutionTypes.map((s) => String(s).replace(/^SOLUTION_TYPE_/, '')).join(', ')
+          : '',
+        engines: (dsToEngines.get(key) || []).join(', ') || 'Unattached',
+        sdpProtected: hasSdp,
+        createdAt: String(d.createTime || '').slice(0, 10),
+      });
+    }
+  }
+  const dataStores = Array.from(storesByKey.values());
 
   // 3. Cloud Run Services & Posture
   const rawServices = runRes.ok && Array.isArray(runRes.data.services) ? runRes.data.services : [];
@@ -1169,6 +1262,7 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
     checkedAt: new Date().toISOString(),
     sources: {
       discoveryEngine: dsRes.ok || engRes.ok || ulRes.ok || lcRes.ok,
+      discoveryEngineLocations: activeDeLocations,
       cloudRun: runRes.ok,
       iamPolicy: Boolean(iamRes && iamRes.ok),
       billing: billRes.ok,
@@ -1264,6 +1358,7 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
       datastores: {
         available: dsRes.ok,
         error: dsRes.ok ? '' : dsRes.error || '',
+        locations: activeDeLocations,
         totalDataStores: dataStores.length,
         engineCount: engines.length,
         sdpProtectedCount,
