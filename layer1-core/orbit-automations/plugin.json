@@ -1,7 +1,7 @@
 {
   "name": "orbit-automations",
   "displayName": "Orbit Automations",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Guided setup for recurring read-only local automations and scheduled refresh workflows.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",

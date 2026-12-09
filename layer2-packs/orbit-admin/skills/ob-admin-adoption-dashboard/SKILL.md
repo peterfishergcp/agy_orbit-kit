@@ -7,11 +7,12 @@ description: Collects read-only project metrics (Provisioned -> Active -> MAU ac
 
 **Category:** Project-Wide Analytics & Dashboards | **Risk Level:** Read-Only | **Origin:** `PF-ORBIT-ADMIN`
 
-## Step 1: Collect Metrics (Embedded Admin Center JSON or Standalone HTML)
-1. **Direct Embedded View (`Orbit Admin -> Dashboards`):** Gather strictly read-only metrics (`gcloud run services list --limit=50`, `gcloud projects get-iam-policy`, optional parameterized read-only BigQuery SQL with `maximumBytesBilled` cap) and output a clean JSON snapshot the admin can paste into **`Orbit Admin -> Dashboards -> Import JSON`** to populate all 5 sub-tabs (`Adoption & Rollout`, `Developer Tools & Metrics`, `Usage & Spend`, `Managed Users`, `Data Stores`), `Security`, and `Tokenomics`.
-2. **Optional Standalone HTML Export:** Render deterministically via the bundled zero-clipping script:
+## Step 1: Collect Metrics (1-Click Keyless GCP REST, Guided Setup, or Standalone HTML)
+1. **1-Click Keyless Live GCP REST (`Orbit Admin -> Dashboards -> Refresh Live`):** Reads live Discovery Engine (`userLicenses`, `engines`, `dataStores`), Cloud Run + IAP, `cloudresourcemanager` IAM policy, auto-discovered Cloud Trace `_AllSpans` BigQuery datasets, and Cloud Billing using the active signed-in `gcloud` account (zero service-account JSON keys). If any source badge shows `Setup`, click **`Set Up Live Telemetry ->`** to run a read-only IAM/API check and dry-run `_Trace -> trace_link._AllSpans` BigQuery link walkthrough (always pausing before any mutation).
+2. **Offline Embedded JSON (`Orbit Admin -> Dashboards -> Import JSON`):** Gather strictly read-only metrics (`gcloud run services list --limit=50`, `gcloud projects get-iam-policy`, optional parameterized read-only BigQuery SQL with `maximumBytesBilled` cap) and output a clean JSON snapshot the admin can paste into **`Orbit Admin -> Dashboards -> Import JSON`** to populate all 5 sub-tabs (`Adoption & Rollout`, `Developer Tools & Metrics`, `Usage & Spend`, `Managed Users`, `Data Stores`), `Security`, and `Tokenomics`.
+3. **Optional Standalone HTML Export:** Render deterministically via the bundled zero-clipping script:
    ```bash
-   node ~/.gemini/config/plugins/orbit-admin/skills/admin-adoption-dashboard/scripts/render_adoption_dashboard.mjs \
+   node ~/.gemini/config/plugins/orbit-admin/skills/ob-admin-adoption-dashboard/scripts/render_adoption_dashboard.mjs \
      --out ~/.gemini/antigravity/plugin_data/orbit-kit/admin/dashboards/adoption_dashboard.html \
      --data <OPTIONAL_METRICS_JSON_PATH>
    ```

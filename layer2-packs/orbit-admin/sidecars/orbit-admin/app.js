@@ -365,7 +365,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.1.1');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.1.2');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -1137,6 +1137,60 @@
     ]);
   }
 
+  function buildLiveTelemetrySetupPrompt(projId, missingSources) {
+    const p = String(projId || activeProject || '<YOUR_PROJECT_ID>').trim() || '<YOUR_PROJECT_ID>';
+    const missingNote =
+      Array.isArray(missingSources) && missingSources.length > 0
+        ? ' Sources currently showing Setup: ' + missingSources.join(', ') + '.'
+        : '';
+    return (
+      '/ob-admin-adoption-dashboard Guide me step-by-step through enabling 1-click Keyless Live GCP REST telemetry for project ' +
+      p +
+      ' (zero service-account JSON keys).' +
+      missingNote +
+      ' Follow the 4-step safe admin protocol: ' +
+      '(1) Read-only check my active gcloud account and default project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project). ' +
+      '(2) Read-only verify required viewer IAM roles on ' +
+      p +
+      ' (roles/discoveryengine.viewer, roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer) and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling), flagging only what is missing. ' +
+      '(3) Read-only check Cloud Trace Log Analytics link (gcloud logging links list --bucket=_Trace --location=global --project=' +
+      p +
+      '); if missing, print exact dry-run command (gcloud logging links create trace_link --bucket=_Trace --location=global --project=' +
+      p +
+      ') plus rollback (gcloud logging links delete trace_link --bucket=_Trace --location=global --project=' +
+      p +
+      ') and PAUSE for my explicit approval before running any mutating command. ' +
+      '(4) Once verified, tell me to click "Refresh Live" in Orbit Admin -> Dashboards so all 5 source pills show Live.'
+    );
+  }
+
+  function buildScheduleIamSetupPrompt(projId, vmList, schedList) {
+    const p = String(projId || activeProject || '<YOUR_PROJECT_ID>').trim() || '<YOUR_PROJECT_ID>';
+    const vms = Array.isArray(vmList) && vmList.length > 0
+      ? vmList.map((v) => v.name + ' (' + v.zone + ')').join(', ')
+      : '<SANDBOX_VM_NAME> (<YOUR_ZONE>)';
+    const schedNames = Array.isArray(schedList) && schedList.length > 0
+      ? schedList.map((s) => s.name).join(', ')
+      : 'orbit-sandbox-auto-stop';
+    return (
+      '/ob-admin-iam-drift-audit Guide me through fixing Compute Engine Instance Schedule IAM ("IAM Binding Needed") for project ' +
+      p +
+      ' (Schedule: ' +
+      schedNames +
+      '; Sandbox VM(s): ' +
+      vms +
+      '). Strictly follow the 4-step safe admin protocol: ' +
+      '(1) Read-only lookup projectNumber (gcloud projects describe ' +
+      p +
+      ' --format="value(projectNumber)") and inspect current instance IAM (gcloud compute instances get-iam-policy <VM> --zone=<ZONE> --project=' +
+      p +
+      '). ' +
+      '(2) Print the exact instance-scoped dry-run command granting service-<PROJECT_NUMBER>@compute-system.iam.gserviceaccount.com roles/compute.instanceAdmin.v1 on the sandbox VM(s) (gcloud compute instances add-iam-policy-binding ...) PLUS exact rollback (remove-iam-policy-binding). ' +
+      '(3) PAUSE and wait for my explicit approval before running any mutating command. ' +
+      '(4) Once approved and applied, tell me to click Refresh in Orbit Admin -> Sandbox Fleet to confirm "IAM Verified".'
+    );
+  }
+
   function renderDashboards() {
     const hubCfg = (state && state.hubConfig) || {};
     const snap = state.snapshot || {};
@@ -1367,6 +1421,12 @@
       ];
       const traceFixCmd =
         'gcloud logging links create trace_link --bucket=_Trace --location=global --project=' + (activeProject || 'YOUR_PROJECT_ID');
+      const missingSources = [];
+      if (!src.discoveryEngine) missingSources.push('Discovery Engine');
+      if (!src.cloudRun) missingSources.push('Cloud Run');
+      if (!src.iamPolicy) missingSources.push('IAM Policy');
+      if (!src.traceBigQuery) missingSources.push(traceDs + '._AllSpans');
+      if (!src.billing) missingSources.push('Billing');
       const secSum = (projectDashState.data.sections && projectDashState.data.sections.securitySummary) || {};
       const adSum = (projectDashState.data.sections && projectDashState.data.sections.adoption) || {};
       nodes.push(
@@ -1385,6 +1445,17 @@
                   fmtExact(adSum.cloudRunServiceCount || 0) +
                   ' Zone 2 Apps' +
                   (secSum.iamAvailable ? ' · ' + fmtExact(secSum.primitiveBindings || 0) + ' Primitive IAM' : ''),
+              }),
+              el('button', {
+                type: 'button',
+                className: missingSources.length > 0 ? 'btn btn-primary' : 'btn',
+                'data-cta': 'setup-live-telemetry',
+                text: 'Set Up Live Telemetry \u2192',
+                onClick: () =>
+                  UI.dispatchPrompt(
+                    buildLiveTelemetrySetupPrompt(activeProject, missingSources),
+                    'Live Telemetry Setup'
+                  ),
               }),
               !src.traceBigQuery
                 ? el('button', {
@@ -1422,15 +1493,25 @@
         el('div', { className: 'card' }, [
           el('div', { className: 'card-row' }, [
             el('h3', { className: 'card-title', text: DASH_SUBTABS.find((x) => x.id === dashSub).label + ' · ' + (activeProject || 'No project selected') }),
-            activeProject
-              ? el('button', {
-                  type: 'button',
-                  className: 'btn btn-primary',
-                  'data-cta': 'load-project-dash',
-                  text: 'Load Live Project Metrics',
-                  onClick: () => refreshProjectDashboards(activeProject, telemetryWindowDays, true),
-                })
-              : null,
+            el('div', { className: 'header-actions' }, [
+              el('button', {
+                type: 'button',
+                className: projectDashState.error ? 'btn btn-primary' : 'btn',
+                'data-cta': 'setup-live-telemetry-empty',
+                text: 'Set Up Live Telemetry \u2192',
+                onClick: () =>
+                  UI.dispatchPrompt(buildLiveTelemetrySetupPrompt(activeProject, []), 'Live Telemetry Setup'),
+              }),
+              activeProject
+                ? el('button', {
+                    type: 'button',
+                    className: projectDashState.error ? 'btn' : 'btn btn-primary',
+                    'data-cta': 'load-project-dash',
+                    text: 'Load Live Project Metrics',
+                    onClick: () => refreshProjectDashboards(activeProject, telemetryWindowDays, true),
+                  })
+                : null,
+            ]),
           ]),
           projectDashState.error ? el('div', { className: 'hub-notice hub-notice-err', text: projectDashState.error }) : null,
           el('p', {
@@ -1858,6 +1939,9 @@
         ]),
       ])
     );
+    const needsScheduleIam = schedules.some((s) => s.iamReady === false);
+    const vmsMissingScheduleIam = instances.filter((vm) => vm.posture && vm.posture.scheduleIamReady === false);
+    const schedsNeedingIam = schedules.filter((s) => s.iamReady === false);
     nodes.push(
       el('div', { className: 'card' }, [
         el('div', { className: 'card-row' }, [
@@ -1868,13 +1952,32 @@
               text: 'Hard cloud-level evening auto-stop backstop paired with the SSH-only 60-minute systemd idle watchdog.',
             }),
           ]),
-          el('button', {
-            type: 'button',
-            className: 'btn',
-            'data-cta': 'copy-schedule-dryrun',
-            text: 'Copy Schedule Dry-Run',
-            onClick: () => UI.copyText(schedCmd, 'Copied Instance Schedule dry-run command.'),
-          }),
+          el('div', { className: 'header-actions' }, [
+            needsScheduleIam
+              ? el('button', {
+                  type: 'button',
+                  className: 'btn btn-primary',
+                  'data-cta': 'setup-schedule-iam-dryrun',
+                  text: 'Set Up Schedule IAM (Dry-Run) \u2192',
+                  onClick: () =>
+                    UI.dispatchPrompt(
+                      buildScheduleIamSetupPrompt(
+                        fleet.projectId,
+                        vmsMissingScheduleIam.length > 0 ? vmsMissingScheduleIam : instances,
+                        schedsNeedingIam
+                      ),
+                      'Sandbox Schedule IAM Setup'
+                    ),
+                })
+              : null,
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              'data-cta': 'copy-schedule-dryrun',
+              text: 'Copy Schedule Dry-Run',
+              onClick: () => UI.copyText(schedCmd, 'Copied Instance Schedule dry-run command.'),
+            }),
+          ]),
         ]),
         schedRows.length > 0
           ? el('table', { className: 'data-table' }, [
@@ -2417,7 +2520,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.1.1') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.1.2') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -2516,7 +2619,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.1.1' }),
+                    el('td', { text: s.version || '1.1.2' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -2728,7 +2831,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.1.1';
+    const localSuiteVer = (state && state.suiteVersion) || '1.1.2';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -2742,7 +2845,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.1.1') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.1.2') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
