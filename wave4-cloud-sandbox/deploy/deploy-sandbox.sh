@@ -114,7 +114,7 @@ if [ "$MODE" = "status" ]; then
   echo "gcloud logging read 'protoPayload.serviceName=\"iap.googleapis.com\"' --project=${PROJECT_ID} --limit=15 --format='table(timestamp,protoPayload.authenticationInfo.principalEmail,protoPayload.methodName)'"
   echo ""
   echo "# Host Linux auditd + Ops Agent telemetry:"
-  echo "gcloud logging read 'logName:\"orbit_auditd\" OR logName:\"orbit_auth\" OR logName:\"orbit_lifecycle\"' --project=${PROJECT_ID} --limit=20 --format='table(timestamp,logName.basename(),textPayload)'"
+  echo "gcloud logging read 'logName:\"orbit_auditd\" OR logName:\"orbit_auth\" OR logName:\"orbit_lifecycle\"' --project=${PROJECT_ID} --limit=20 --format='table(timestamp,logName.basename(),jsonPayload.message)'"
   exit 0
 fi
 

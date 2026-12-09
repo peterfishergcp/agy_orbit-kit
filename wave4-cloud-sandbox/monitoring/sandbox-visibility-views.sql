@@ -27,7 +27,7 @@ SELECT
   JSON_VALUE(resource.labels, '$.instance_id') AS instance_id,
   JSON_VALUE(resource.labels, '$.zone') AS zone,
   REGEXP_EXTRACT(log_name, r'[^/]+$') AS log_stream,
-  SUBSTR(text_payload, 1, 240) AS event_preview
+  SUBSTR(COALESCE(text_payload, JSON_VALUE(json_payload, '$.message')), 1, 240) AS event_preview
 FROM `YOUR_PROJECT_ID.YOUR_LOG_DATASET._AllLogs`
 WHERE
   timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR)
