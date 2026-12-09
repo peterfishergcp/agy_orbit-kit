@@ -55,6 +55,10 @@ bash wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh \
 
 ### Step 5: Inspect Fleet Visibility, Park, or Tear Down
 
+Monitor live compliance badges, Ops Agent CPU/memory/disk metrics, Compute Engine auto-stop schedules, IAP/OS Login sessions, Cloud NAT egress, decoded `auditd` logs, and gated **Wake VM / Park ($0/hr)** controls directly in **Orbit Admin -> Sandbox Fleet**, or via CLI:
+
+![Orbit Admin Wave 4 Sandbox Fleet Governance](../docs/screenshots/orbit-admin-sandbox-fleet.png)
+
 ```bash
 # Read-only IT Admin fleet visibility & audit commands
 bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh --project YOUR_PROJECT_ID --status

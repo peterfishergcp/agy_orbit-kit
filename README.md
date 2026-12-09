@@ -125,6 +125,11 @@ Antigravity Desktop (v2.39+) connects over Identity-Aware Proxy (IAP) and OS Log
 
 ![Live Antigravity Desktop connected to Wave 4 Cloud Sandbox](docs/screenshots/orbit-wave4-live-sandbox.jpg)
 
+### 7. Orbit Admin - Wave 4 Sandbox Fleet Governance & Live Telemetry
+IT Admins monitor every Wave 4 Cloud Sandbox across a project in one keyless GCP REST panel (`Orbit Admin -> Sandbox Fleet`): live running vs. parked burn rate, zero-trust compliance badges (`No Public IP`, `Shielded VM`, `OS Login`, `Least-Priv SA`, `CMEK`, `Auto-Stop Sched`), 24h Ops Agent CPU/memory/disk health, Compute Engine daily auto-stop schedules, IAP/OS Login access feeds, Cloud NAT top outbound destinations, decoded host `auditd`/auth/integrity streams, and 2-step gated **Wake VM / Park ($0/hr)** controls.
+
+![Orbit Admin Wave 4 Sandbox Fleet Governance](docs/screenshots/orbit-admin-sandbox-fleet.png)
+
 ---
 
 ## Modular Three-Tier Bundles
