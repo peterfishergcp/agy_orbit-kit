@@ -933,6 +933,90 @@ async function fetchProjectSpendCaps(cleanProj, accessToken, billingAccountId, p
   };
 }
 
+function decodeFirestoreValue(v) {
+  if (!v || typeof v !== 'object') return null;
+  if ('stringValue' in v) return String(v.stringValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('booleanValue' in v) return Boolean(v.booleanValue);
+  if ('timestampValue' in v) return String(v.timestampValue);
+  return null;
+}
+
+export function parseUserCapsStatusDoc(res, nowMs = Date.now()) {
+  if (!res || !res.ok) {
+    return {
+      available: false,
+      status: res && res.status ? res.status : 0,
+      mode: 'unknown',
+      monthlyCapUsd: null,
+      velocityCapUsd: null,
+      costBasis: '',
+      updatedAt: '',
+      stale: false,
+    };
+  }
+  const f = (res.data && res.data.fields) || {};
+  const modeRaw = String(decodeFirestoreValue(f.mode) || '').trim().toLowerCase();
+  const mode = modeRaw === 'monitor' || modeRaw === 'enforce' ? modeRaw : 'unknown';
+  const capVal = decodeFirestoreValue(f.monthlyCapUsd);
+  const velVal = decodeFirestoreValue(f.velocityCapUsd);
+  const monthlyCapUsd = capVal !== null && capVal !== undefined && Number.isFinite(Number(capVal)) ? Number(capVal) : null;
+  const velocityCapUsd = velVal !== null && velVal !== undefined && Number.isFinite(Number(velVal)) ? Number(velVal) : null;
+  const costBasis = String(decodeFirestoreValue(f.costBasis) || '');
+  const updatedAtRaw = decodeFirestoreValue(f.updatedAt);
+  const updatedAt = updatedAtRaw ? String(updatedAtRaw) : '';
+  const updatedMs = updatedAt ? Date.parse(updatedAt) : NaN;
+  const stale = Number.isFinite(updatedMs) ? nowMs - updatedMs > 15 * 60 * 1000 : false;
+  return {
+    available: true,
+    status: 200,
+    mode,
+    monthlyCapUsd,
+    velocityCapUsd,
+    costBasis,
+    updatedAt,
+    stale,
+  };
+}
+
+export function parseUserCapsDocuments(res, currentMonthUtc = new Date().toISOString().slice(0, 7)) {
+  if (!res || !res.ok) return [];
+  const targetMonth = String(currentMonthUtc || '').trim() || new Date().toISOString().slice(0, 7);
+  const docs = Array.isArray(res.data && res.data.documents) ? res.data.documents : [];
+  const rows = [];
+  for (const d of docs) {
+    const f = (d && d.fields) || {};
+    const docId = String((d && d.name) || '').split('/').pop() || '';
+    const user = String(decodeFirestoreValue(f.user) || docId.replace(/^\d{4}-\d{2}_/, '') || '(unknown)');
+    const month = String(decodeFirestoreValue(f.month) || (docId.match(/^(\d{4}-\d{2})_/)?.[1] || ''));
+    if (month !== targetMonth) continue;
+    const usd = Number(decodeFirestoreValue(f.usd) || 0);
+    const wtu = Number(decodeFirestoreValue(f.wtu) || 0);
+    const tokens = Number(decodeFirestoreValue(f.tokens) || 0);
+    const calls = Number(decodeFirestoreValue(f.calls) || 0);
+    const state = String(decodeFirestoreValue(f.state) || 'ok').toLowerCase();
+    const cooldownUntil = decodeFirestoreValue(f.cooldownUntil);
+    const updatedAt = decodeFirestoreValue(f.updatedAt);
+    rows.push({
+      user,
+      month,
+      usd: Number.isFinite(usd) ? usd : 0,
+      wtu: Number.isFinite(wtu) ? wtu : 0,
+      tokens: Number.isFinite(tokens) ? tokens : 0,
+      calls: Number.isFinite(calls) ? calls : 0,
+      state,
+      cooldownUntil: cooldownUntil ? String(cooldownUntil) : '',
+      updatedAt: updatedAt ? String(updatedAt) : '',
+    });
+  }
+  rows.sort((a, b) => {
+    if (b.usd !== a.usd) return b.usd - a.usd;
+    return a.user.localeCompare(b.user);
+  });
+  return rows;
+}
+
 export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opts = {}) {
   const cleanProj = String(projectId || '').trim();
   if (!PROJECT_ID_RE.test(cleanProj)) {
@@ -989,6 +1073,7 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
     lcGlobalRes, lcUsRes,
     billRes, projRes, runRes, iamRes,
     bqSumRes, bqTopRes, bqGeModelsRes, baicTokenomics,
+    userCapsRes, userCapsStatusRes,
   ] = await Promise.all([
     gcpGetJson(`https://discoveryengine.googleapis.com/v1/projects/${encProj}/locations/global/collections/default_collection/dataStores?pageSize=100`, auth.token, cleanProj),
     gcpGetJson(`https://us-discoveryengine.googleapis.com/v1/projects/${encProj}/locations/us/collections/default_collection/dataStores?pageSize=100`, auth.token, cleanProj),
@@ -1006,6 +1091,8 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
     traceDiscovery.found ? runProjectReadOnlyBq(cleanProj, auth.token, topOpsSql, days) : Promise.resolve({ ok: false, error: '', rows: [] }),
     traceDiscovery.found ? runProjectReadOnlyBq(cleanProj, auth.token, geModelsSql, days) : Promise.resolve({ ok: false, error: '', rows: [] }),
     fetchBaicTokenomics(cleanProj, auth.token, days, baicSource),
+    gcpGetJson(`https://firestore.googleapis.com/v1/projects/${encProj}/databases/agy-spend-caps/documents/usage?pageSize=300`, auth.token, cleanProj),
+    gcpGetJson(`https://firestore.googleapis.com/v1/projects/${encProj}/databases/agy-spend-caps/documents/status/service`, auth.token, cleanProj),
   ]);
 
   const dsRes = { ok: dsGlobalRes.ok || dsUsRes.ok, error: dsGlobalRes.error || dsUsRes.error || '' };
@@ -1257,11 +1344,42 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
   const geTotalCalls = geModels.reduce((acc, m) => acc + m.calls, 0);
   const unifiedModels = [...baicTokenomics.baicModels, ...geModels].sort((a, b) => (b.totalTokens - a.totalTokens) || (b.calls - a.calls));
 
+  const checkedAt = new Date(nowMs).toISOString();
+  const currentMonthUtc = checkedAt.slice(0, 7);
+  const userCapsRows = parseUserCapsDocuments(userCapsRes, currentMonthUtc);
+  const userCapsService = parseUserCapsStatusDoc(userCapsStatusRes, nowMs);
+  const userCapsOk = Boolean(userCapsRes && userCapsRes.ok);
+  const userCapsCapped = userCapsRows.filter((r) => r.state === 'capped').length;
+  const userCapsCooldown = userCapsRows.filter((r) => r.state === 'cooldown').length;
+  const userCapsTotalUsd = Number(userCapsRows.reduce((acc, r) => acc + r.usd, 0).toFixed(4));
+  const userCaps = {
+    available: userCapsOk,
+    status: userCapsOk ? 'configured' : 'not-set-up',
+    database: 'agy-spend-caps',
+    collection: 'usage',
+    currentMonth: currentMonthUtc,
+    mode: userCapsService.mode,
+    monthlyCapUsd: userCapsService.monthlyCapUsd,
+    velocityCapUsd: userCapsService.velocityCapUsd,
+    costBasis: userCapsService.costBasis,
+    updatedAt: userCapsService.updatedAt,
+    stale: userCapsService.stale,
+    serviceStatusAvailable: userCapsService.available,
+    rows: userCapsRows,
+    summary: {
+      month: currentMonthUtc,
+      totalUsers: userCapsRows.length,
+      totalUsd: userCapsTotalUsd,
+      cappedCount: userCapsCapped,
+      cooldownCount: userCapsCooldown,
+    },
+  };
+
   return {
     ok: true,
     projectId: cleanProj,
     windowDays: days,
-    checkedAt: new Date().toISOString(),
+    checkedAt,
     sources: {
       discoveryEngine: dsRes.ok || engRes.ok || ulRes.ok || lcRes.ok,
       discoveryEngineLocations: activeDeLocations,
@@ -1273,6 +1391,9 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
       perUserTokenLogs: baicTokenomics.available,
       perUserTokenMode: baicTokenomics.mode,
       spendCaps: spendCaps.available,
+      userCaps: userCapsOk,
+      userCapsMode: userCapsOk ? userCapsService.mode : 'not-set-up',
+      userCapsStale: userCapsOk ? userCapsService.stale : false,
     },
     sections: {
       adoption: {
@@ -1322,6 +1443,7 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
         defaultComputeSaCount,
         licenseConfigs,
         spendCaps,
+        userCaps,
       },
       tokenomics: {
         windowDays: days,
@@ -1347,6 +1469,7 @@ export async function fetchLiveProjectDashboards(projectId, windowDays = 30, opt
         unifiedModels,
         combinedTotalTokens: baicTokenomics.summary.totalTokens + geTotalInputTokens + geTotalOutputTokens,
         spendCaps,
+        userCaps,
       },
       users: {
         available: ulRes.ok,

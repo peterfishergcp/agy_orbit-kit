@@ -51,6 +51,12 @@ jobs:
       - name: Run Tier B Agency Hub security & API tests
         run: node --test tier-b-agency-hub/test/hub.test.mjs
 
+      - name: Run Orbit Admin User Caps parser & DOM tests
+        run: node --test scripts/orbit-admin-user-caps.test.mjs
+
+      - name: Run bundled spend-cap service unit tests
+        run: node --test layer2-packs/orbit-admin/skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs
+
       - name: Verify clean bash syntax on shell scripts
         run: |
           bash -n scripts/install-orbit-kit.sh

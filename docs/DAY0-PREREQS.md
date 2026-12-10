@@ -44,7 +44,7 @@ Hand this checklist to Customer IT and Security before scheduling a Super-User B
       ```
     - In the Console, go to **`Gemini Enterprise -> Usage & spend -> Usage tab -> Project monthly spend limit -> Set limit`** and configure a monthly hard spend cap scoped strictly to **1 project + `Vertex AI (aiplatform.googleapis.com)`** (Service ID `C7E2-9256-1C43`, which caps GE PayGo, Agent Platform, Antigravity overages, and 3P Claude), plus an optional second cap on **`Cloud Run (run.googleapis.com)`** (Service ID `152E-C115-5142`, capping the Zone 2 floor).
     - Under **`Feature usage -> Limit any single-user's quota`**, toggle **Enabled** and set a **Multiplier** (`1`–`10`, default `10`) to prevent one power user from draining the shared edition pool.
-    - *Reseller Billing Note:* Cloud Billing hard spend caps apply to 1P direct Cloud Billing accounts only (reseller-managed billing accounts are out of scope - keep **Pay-as-you-go usage above quota** OFF and use standard alert-only budgets instead).
+    - *Reseller Billing Note:* Cloud Billing spend caps apply to direct 1P Cloud Billing accounts only. On reseller or channel-billed projects where Cloud Billing per-user spend caps are unavailable, run `/ob-admin-user-spend-caps` in **Orbit Admin** to deploy a **server-side cap, applied within minutes** (log sink -> Pub/Sub -> Cloud Run -> Firestore -> Cloud Identity security group -> IAM deny policy; **stores the user's email and usage totals; never prompts, code or responses**; start in `monitor` mode).
 - [ ] **MDM Layer 3 Config (`agency-config.json`):** Export from `Orbit Admin -> Configurations` and push via Microsoft Intune, Windows GPO, or macOS Jamf Pro (`mdm-templates/`).
 
 ## 4. Zero-Local-Footprint Regulated Option (Wave 4 Cloud Sandbox)

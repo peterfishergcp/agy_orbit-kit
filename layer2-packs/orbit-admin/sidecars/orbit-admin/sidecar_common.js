@@ -50,6 +50,7 @@
     'ob-admin-iam-drift-audit': '/ob-admin-iam-drift-audit Run a read-only IAM, service account, Secret Manager, and Cloud Run security posture audit.',
     'ob-admin-project-bootstrap': '/ob-admin-project-bootstrap Prepare a dry-run least-privilege Zone 2 GCP project bootstrap plan with rollback commands.',
     'ob-admin-deploy-skill-hub': '/ob-admin-deploy-skill-hub Walk through the dry-run Zone 2 Cloud Run + IAP deployment checklist for the Tier B Agency Skill Hub.',
+    'ob-admin-user-spend-caps': '/ob-admin-user-spend-caps Run read-only discovery first and prepare a dry-run server-side per-user Antigravity spend cap plan starting in monitor mode.',
   });
 
   const DISMISS_KEY = 'orbit-dismissed-bulletins';
@@ -425,7 +426,7 @@
     if (s.includes('sheet') || s.includes('expense') || s.includes('budget')) return 'sheet';
     if (s.includes('bigquery') || s.includes('sql') || s.includes('datastore') || s.includes('mcp')) return 'database';
     if (s.includes('port-prototype') || s.includes('frontend') || s.includes('browser') || s.includes('web')) return 'browser';
-    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif')) return 'shield';
+    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap')) return 'shield';
     if (s.includes('memory') || s.includes('swarm') || s.includes('research') || s.includes('meeting') || s.includes('followup') || s.includes('contacts')) return 'graph';
     if (s.includes('automat') || s.includes('refresh') || s.includes('modernize') || s.includes('replace-demo') || s.includes('workflow')) return 'workflow';
     if (s.includes('voice') || s.includes('slop') || s.includes('brief') || s.includes('impact') || s.includes('inbox') || s.includes('live')) return 'voice';
