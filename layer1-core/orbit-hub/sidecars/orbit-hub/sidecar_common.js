@@ -72,6 +72,11 @@
           node.value = String(v);
         } else if (k === 'checked') {
           node.checked = Boolean(v);
+        } else if (k === 'disabled' || k === 'readOnly' || k === 'required' || k === 'hidden' || k === 'selected') {
+          node[k] = Boolean(v);
+          if (v) node.setAttribute(k.toLowerCase(), '');
+        } else if (v === false) {
+          continue;
         } else {
           node.setAttribute(k, String(v));
         }

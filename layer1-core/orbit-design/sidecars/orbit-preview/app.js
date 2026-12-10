@@ -65,7 +65,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · ' + files.length + ' HTML artifact' + (files.length === 1 ? '' : 's') + ' indexed';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.2.1');
+    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.2.2');
     if (files.length > 0 && (!selectedId || !files.some((f) => f.id === selectedId))) {
       await selectArtifact(files[0]);
       return;

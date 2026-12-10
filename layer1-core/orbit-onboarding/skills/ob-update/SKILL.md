@@ -29,7 +29,7 @@ Run the bundled `incremental-sync.mjs` script using Node.js:
   ```
 - **Explicit upstream repo and release tag override (when `agency-config.json` does not set `packs.upstreamRepo`):**
   ```bash
-  node ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/incremental-sync.mjs --repo <ORG/REPO> --ref orbit-v1.2.1
+  node ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/incremental-sync.mjs --repo <ORG/REPO> --ref orbit-v1.2.2
   ```
 
 ### What `incremental-sync.mjs` Does Automatically:
@@ -47,11 +47,11 @@ Run the bundled `incremental-sync.mjs` script using Node.js:
 
 ## Step 2: Optional Full Suite Re-Install (When Adding a New Layer 2 Pack or Major Release)
 
-To install a brand-new plugin pack or re-run the modular bundle installer from a pinned release tag (`orbit-v1.2.1`, verifying `dist/*.zip.sha256` fail-closed with zero `/tmp` writes):
+To install a brand-new plugin pack or re-run the modular bundle installer from a pinned release tag (`orbit-v1.2.2`, verifying `dist/*.zip.sha256` fail-closed with zero `/tmp` writes):
 ```bash
-bash ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/install-orbit-kit.sh --repo <ORG/REPO> --ref orbit-v1.2.1
+bash ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/install-orbit-kit.sh --repo <ORG/REPO> --ref orbit-v1.2.2
 ```
 On Windows PowerShell:
 ```powershell
-& "$env:USERPROFILE\.gemini\config\plugins\orbit-onboarding\skills\ob-update\scripts\install-orbit-kit.ps1" -Repo "<ORG/REPO>" -Ref "orbit-v1.2.1"
+& "$env:USERPROFILE\.gemini\config\plugins\orbit-onboarding\skills\ob-update\scripts\install-orbit-kit.ps1" -Repo "<ORG/REPO>" -Ref "orbit-v1.2.2"
 ```

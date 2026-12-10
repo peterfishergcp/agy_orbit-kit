@@ -26,7 +26,7 @@
     "complianceFrameworks": ["FedRAMP-Moderate"]
   },
   "packs": {
-    "releaseTag": "orbit-v1.2.1",
+    "releaseTag": "orbit-v1.2.2",
     "verticalPacks": ["orbit-pack-gov"],
     "adminEnabled": false,
     "recommendedCompanionPlugins": ["google-cloud-developer"]
