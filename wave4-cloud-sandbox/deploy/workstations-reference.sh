@@ -167,7 +167,7 @@ gcloud workstations configs create "${CONFIG_NAME}" \
   --shielded-integrity-monitoring \
   --enable-audit-agent \
   --service-account="${SA_EMAIL}" \
-  "${EXTRA_FLAGS[@]}" \
+  ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} \
   --quiet
 
 echo "Tier 2 Cloud Workstations cluster and hardened config created."

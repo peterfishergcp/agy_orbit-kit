@@ -145,7 +145,7 @@ fi
 print_plan() {
   cat <<EOF
 ========================================================================
-Orbit Wave 4 Cloud Sandbox Plan (${MODE^^})
+Orbit Wave 4 Cloud Sandbox Plan ($(printf '%s' "$MODE" | tr '[:lower:]' '[:upper:]'))
 ========================================================================
 Project:       ${PROJECT_ID}
 Region / Zone: ${REGION} / ${ZONE}
@@ -348,7 +348,7 @@ if ! gcloud compute instances describe "${VM_NAME}" --zone="${ZONE}" --project="
     --metadata="enable-oslogin=TRUE,orbit-idle-minutes=${IDLE_MINUTES}" \
     --metadata-from-file="startup-script=${STARTUP_SCRIPT}" \
     --labels="managed-by=orbit-kit,wave=wave4-cloud-sandbox,compliance=fedramp-high-il4-cjis-ready" \
-    "${EXTRA_FLAGS[@]}" \
+    ${EXTRA_FLAGS[@]+"${EXTRA_FLAGS[@]}"} \
     --quiet
 fi
 
