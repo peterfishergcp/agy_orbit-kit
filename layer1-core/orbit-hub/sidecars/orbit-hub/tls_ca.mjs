@@ -57,7 +57,29 @@ export function buildCorporateTlsAgent() {
   });
 }
 
-export function httpsGetBuffer(urlStr, { allowedHosts = null, maxBytes = 5 * 1024 * 1024, timeoutMs = 15000, redirectsLeft = 3, headers = {}, agent = null } = {}) {
+const SENSITIVE_HEADER_RE = /^(?:authorization|proxy-authorization|cookie)$/i;
+
+export function stripSensitiveHeaders(headers = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (!SENSITIVE_HEADER_RE.test(k)) out[k] = v;
+  }
+  return out;
+}
+
+export function httpsGetBuffer(
+  urlStr,
+  {
+    allowedHosts = null,
+    maxBytes = 5 * 1024 * 1024,
+    timeoutMs = 15000,
+    redirectsLeft = 3,
+    headers = {},
+    authHost = '',
+    agent = null,
+    httpsImpl = https,
+  } = {}
+) {
   const tlsAgent = agent || buildCorporateTlsAgent();
   return new Promise((resolve, reject) => {
     let parsed;
@@ -71,20 +93,25 @@ export function httpsGetBuffer(urlStr, { allowedHosts = null, maxBytes = 5 * 102
       reject(new Error(`Refusing non-HTTPS or credentialed URL: ${parsed.origin}`));
       return;
     }
-    if (allowedHosts && !allowedHosts.has(parsed.hostname.toLowerCase())) {
+    const currentHost = parsed.hostname.toLowerCase();
+    if (allowedHosts && !allowedHosts.has(currentHost)) {
       reject(new Error(`Refusing host outside allowlist: ${parsed.hostname}`));
       return;
     }
-    const req = https.get(
+    const requiredAuthHost = String(authHost || '').trim().toLowerCase();
+    const safeCallerHeaders =
+      requiredAuthHost && currentHost !== requiredAuthHost ? stripSensitiveHeaders(headers) : { ...(headers || {}) };
+    const reqHeaders = {
+      'User-Agent': 'Antigravity-Public-Sector-Kit/1.3.1',
+      Accept: 'application/json, */*',
+      ...safeCallerHeaders,
+    };
+    const req = httpsImpl.get(
       parsed,
       {
         agent: tlsAgent,
         timeout: timeoutMs,
-        headers: {
-          'User-Agent': 'Antigravity-Public-Sector-Kit/1.3.0',
-          Accept: 'application/json, */*',
-          ...headers,
-        },
+        headers: reqHeaders,
       },
       (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -93,22 +120,35 @@ export function httpsGetBuffer(urlStr, { allowedHosts = null, maxBytes = 5 * 102
             reject(new Error('Too many HTTPS redirects'));
             return;
           }
-          const nextUrl = new URL(res.headers.location, urlStr).toString();
+          let nextParsed;
+          try {
+            nextParsed = new URL(res.headers.location, urlStr);
+          } catch {
+            reject(new Error('Invalid redirect URL'));
+            return;
+          }
+          const sameHost = nextParsed.hostname.toLowerCase() === currentHost && nextParsed.origin === parsed.origin;
+          const nextHeaders = sameHost ? safeCallerHeaders : stripSensitiveHeaders(safeCallerHeaders);
           resolve(
-            httpsGetBuffer(nextUrl, {
+            httpsGetBuffer(nextParsed.toString(), {
               allowedHosts,
               maxBytes,
               timeoutMs,
               redirectsLeft: redirectsLeft - 1,
-              headers,
+              headers: nextHeaders,
+              authHost: sameHost ? authHost : '',
               agent: tlsAgent,
+              httpsImpl,
             })
           );
           return;
         }
         if (res.statusCode !== 200) {
           res.resume();
-          reject(new Error(`HTTP ${res.statusCode} fetching ${parsed.hostname}${parsed.pathname}`));
+          const err = new Error(`HTTP ${res.statusCode} fetching ${parsed.hostname}${parsed.pathname}`);
+          err.statusCode = res.statusCode;
+          err.hostname = currentHost;
+          reject(err);
           return;
         }
         const chunks = [];

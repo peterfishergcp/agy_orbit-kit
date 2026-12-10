@@ -98,7 +98,7 @@ function ensureAgencyPluginManifest(agencyPluginDir, orgName) {
   const pluginJson = {
     name: 'orbit-agency-skills',
     display_name: `${String(orgName || 'Agency').slice(0, 48)} Approved Skills`,
-    version: '1.3.0',
+    version: '1.3.1',
     description: 'IT Admin-approved custom agency skills synced cleanly in isolation from Orbit core plugins.',
   };
   atomicWrite(manifestPath, JSON.stringify(pluginJson, null, 2) + '\n', agencyPluginDir);

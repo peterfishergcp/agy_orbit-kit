@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.3.0';
-const EXPECTED_TAG = 'orbit-v1.3.0';
+const EXPECTED_VERSION = '1.3.1';
+const EXPECTED_TAG = 'orbit-v1.3.1';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -143,10 +143,12 @@ gate('G03', 'Zero unsafe DOM sinks or dynamic eval in JS/MJS', () => {
   return `${jsFiles.length} JS/MJS files scanned clean`;
 });
 
-// G04: Zero child_process in incremental-sync.mjs and all 4 sidecars; zero pipe-to-shell
-gate('G04', 'Zero child_process in sync/sidecars & zero pipe-to-shell', () => {
+// G04: Strict subprocess confinement in sync/sidecars & zero pipe-to-shell
+gate('G04', 'Strict subprocess confinement in sync/sidecars & zero pipe-to-shell', () => {
   const targets = [
     path.join(REPO_ROOT, 'scripts', 'incremental-sync.mjs'),
+    path.join(REPO_ROOT, 'layer1-core', 'orbit-onboarding', 'skills', 'ob-update', 'scripts', 'incremental-sync.mjs'),
+    path.join(REPO_ROOT, 'layer2-packs', 'orbit-admin', 'skills', 'ob-admin-update', 'scripts', 'incremental-sync.mjs'),
     ...walk(path.join(REPO_ROOT, 'layer1-core', 'shared')).filter((f) => f.endsWith('.mjs') || f.endsWith('.js')),
     ...SIDECARS.flatMap((s) => walk(path.join(REPO_ROOT, s.dir)).filter((f) => f.endsWith('.mjs') || f.endsWith('.js'))),
   ];
@@ -155,6 +157,11 @@ gate('G04', 'Zero child_process in sync/sidecars & zero pipe-to-shell', () => {
     'layer1-core/orbit-onboarding/sidecars/orbit-skills/vertex_live_bridge.mjs',
     'layer1-core/orbit-hub/sidecars/orbit-hub/vertex_live_bridge.mjs',
     'layer2-packs/orbit-admin/sidecars/orbit-admin/hub_client.mjs',
+  ]);
+  const updaterSyncRels = new Set([
+    'scripts/incremental-sync.mjs',
+    'layer1-core/orbit-onboarding/skills/ob-update/scripts/incremental-sync.mjs',
+    'layer2-packs/orbit-admin/skills/ob-admin-update/scripts/incremental-sync.mjs',
   ]);
   for (const f of targets) {
     const rel = path.relative(REPO_ROOT, f).split(path.sep).join('/');
@@ -167,6 +174,16 @@ gate('G04', 'Zero child_process in sync/sidecars & zero pipe-to-shell', () => {
       }
       if (!/execFile\('gcloud',\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
         throw new Error(`vertex_live_bridge.mjs must restrict execFile strictly to gcloud with shell: false`);
+      }
+      continue;
+    }
+    if (updaterSyncRels.has(rel)) {
+      if (/(?<!\.)\b(?:execSync|execFileSync|spawnSync|spawn\s*\(|exec\s*\()/.test(noComments) || /shell\s*:\s*true/.test(noComments)) {
+        throw new Error(`Unsafe subprocess option in ${rel}`);
+      }
+      const execFileCalls = noComments.match(/\bexecFile\s*\(/g) || [];
+      if (execFileCalls.length !== 1 || !/execFile\('gh',\s*\['auth',\s*'token'\],\s*\{\s*shell:\s*false/.test(noComments)) {
+        throw new Error(`${rel} must restrict execFile strictly to a single gh auth token call with shell: false`);
       }
       continue;
     }

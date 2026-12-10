@@ -1,7 +1,7 @@
 {
   "name": "orbit-security",
   "displayName": "Orbit Security Guardrails",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Always-on secure coding guardrails, IAM and Secret Manager hygiene audits, and OWASP/Well-Architected/Assured Workloads architecture reviews.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
