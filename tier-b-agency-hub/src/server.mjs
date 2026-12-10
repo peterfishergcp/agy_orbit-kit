@@ -190,7 +190,7 @@ export function createHubServer(options = {}) {
       const pathname = url.pathname;
 
       if (method === 'GET' && pathname === '/healthz') {
-        return sendJson(res, 200, { ok: true, service: 'orbit-tier-b-agency-hub', version: '1.2.1', provenance: { creator: 'Peter Fisher', watermarkId: 'PF-ORBIT-KIT' } });
+        return sendJson(res, 200, { ok: true, service: 'orbit-tier-b-agency-hub', version: '1.2.2', provenance: { creator: 'Peter Fisher', watermarkId: 'PF-ORBIT-KIT' } });
       }
 
       if (method === 'GET' && STATIC_ALLOWLIST.has(pathname)) {
@@ -216,7 +216,7 @@ export function createHubServer(options = {}) {
         const storageBackend = process.env.STORAGE_BACKEND || 'file';
         return sendJson(res, 200, {
           ok: true,
-          hubVersion: '1.2.1',
+          hubVersion: '1.2.2',
           provenance: { creator: 'Peter Fisher', watermarkId: 'PF-ORBIT-KIT' },
           apiSchemaVersion: '1.0',
           storageBackend,

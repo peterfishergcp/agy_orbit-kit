@@ -1,7 +1,7 @@
 {
   "name": "orbit-hub",
   "displayName": "Orbit Hub",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Workspace hub sidecar with display-only M-W-F bulletins, local Markdown memory, initiatives, stakeholders, and clean skill export/sharing.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",

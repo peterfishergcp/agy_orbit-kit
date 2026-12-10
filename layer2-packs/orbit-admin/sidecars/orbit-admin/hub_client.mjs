@@ -120,6 +120,8 @@ function httpsJsonRequest(urlStr, { method = 'GET', headers = {}, bodyStr = null
     const reqHeaders = Object.assign({ Accept: 'application/json' }, headers);
     if (bodyStr !== null) {
       reqHeaders['Content-Length'] = Buffer.byteLength(bodyStr, 'utf-8');
+    } else if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
+      reqHeaders['Content-Length'] = 0;
     }
     const req = https.request(
       {

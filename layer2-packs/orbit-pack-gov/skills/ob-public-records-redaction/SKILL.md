@@ -6,7 +6,7 @@ license: Apache-2.0
 metadata:
   display_description: Drafts first-pass public records redactions with citations, reasons, and officer flags under federal FOIA or a state public records law.
   display_name: "Public Records Redaction"
-  version: "1.2.1"
+  version: "1.2.2"
   publisher: "google"
 ---
 

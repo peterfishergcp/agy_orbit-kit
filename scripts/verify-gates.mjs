@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.2.1';
-const EXPECTED_TAG = 'orbit-v1.2.1';
+const EXPECTED_VERSION = '1.2.2';
+const EXPECTED_TAG = 'orbit-v1.2.2';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -329,6 +329,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
       this.textContent = '';
       this.value = '';
       this.checked = false;
+      this.disabled = false;
       this.parentNode = null;
     }
     get className() { return this._className; }
@@ -364,6 +365,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
       this.listeners[ev].push(fn);
     }
     click() {
+      if (this.disabled || 'disabled' in this.attrs) return;
       for (const fn of this.listeners.click || []) fn({ target: this, preventDefault() {} });
     }
   }
@@ -463,6 +465,9 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
         let payload = mockState();
         if (String(url).includes('/api/deliverable/read')) {
           payload = { ok: true, name: 'sample.html', html: '<html><body>ok</body></html>' };
+        } else if (String(url).includes('/api/sandboxes/control')) {
+          events.sandboxControl = (events.sandboxControl || 0) + 1;
+          payload = { ok: true, result: { operationName: 'op-mock-1', operationStatus: 'RUNNING' }, auditLog: '# mock audit' };
         } else if (String(url).includes('/api/sandboxes/fleet')) {
           payload = {
             ok: true,
@@ -508,7 +513,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
             schedules: [{ name: 'orbit-sandbox-auto-stop', region: 'us-east4', status: 'ACTIVE', vmStopSchedule: '0 19 * * *', vmStartSchedule: '', timeZone: 'America/Los_Angeles' }],
             iapSessions: [{ timestamp: '2026-12-09 01:00:00', principal: 'analyst@dot.state.gov', method: 'SSH over IAP', target: 'orbit-cloud-sandbox', severity: 'INFO' }],
             auditEvents: [{ timestamp: '2026-12-09 01:05:00', stream: 'integrity', instanceId: '1001', severity: 'NOTICE', message: 'Shielded VM boot attestation: early=PASS, late=PASS' }],
-            natTopDestinations: [{ destIp: '151.101.2.132', destPort: '443', connections: 3 }],
+            natTopDestinations: [{ destIp: '151.101.2.232', destPort: '443', connections: 3 }],
             warnings: [],
           };
         }
@@ -595,6 +600,28 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
     }
     if (events.toggleAuxPane < 1) {
       throw new Error(`${sc.name}: expected toggleAuxPane() cross-panel attempt with toast fallback`);
+    }
+
+    // Verify Orbit Admin Sandbox Fleet 2-step Wake/Park confirmation button is clickable (never disabled="false")
+    if (sc.name === 'Orbit Admin') {
+      const sbNav = document.querySelectorAll('.nav-pill').find((b) => b.getAttribute('data-tab') === 'sandboxes');
+      if (!sbNav) throw new Error('Orbit Admin: missing sandboxes nav pill');
+      sbNav.click();
+      await flushMicrotasks();
+      const wakeBtn = collect(body, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-cta') === 'wake-sandbox-orbit-cloud-sandbox')[0];
+      if (!wakeBtn) throw new Error('Orbit Admin: missing wake-sandbox CTA in Sandbox Fleet');
+      wakeBtn.click();
+      await flushMicrotasks();
+      const confirmBtn = collect(body, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-cta') === 'confirm-sandbox-action')[0];
+      if (!confirmBtn) throw new Error('Orbit Admin: missing confirm-sandbox-action button after clicking Wake VM');
+      if (confirmBtn.disabled || confirmBtn.getAttribute('disabled') !== null) {
+        throw new Error('Orbit Admin: confirm-sandbox-action button was erroneously disabled (disabled="false" regression)');
+      }
+      confirmBtn.click();
+      await flushMicrotasks();
+      if ((events.sandboxControl || 0) < 1) {
+        throw new Error('Orbit Admin: clicking confirm-sandbox-action did not POST /api/sandboxes/control');
+      }
     }
 
     // Verify smart version-aware Refresh reload trigger
