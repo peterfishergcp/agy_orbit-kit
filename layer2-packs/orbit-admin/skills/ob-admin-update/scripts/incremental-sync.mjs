@@ -4,7 +4,11 @@
  * Hardened Pure-Node Incremental File Sync (`incremental-sync.mjs`)
  *
  * Security guarantees:
- *   - Zero `child_process` / shell invocation.
+ *   - Subprocess use strictly confined to optional `execFile('gh', ['auth', 'token'], { shell: false })`
+ *     with short timeout for private GitHub repos; zero shell interpolation.
+ *   - `Authorization: Bearer` is sent ONLY to `https://raw.githubusercontent.com` (never to
+ *     `--release-base-url` mirror hosts, any other host, or cross-host redirects), and tokens are
+ *     never printed, logged, or persisted.
  *   - Strict plugin allowlist (`ALLOWED_PLUGINS`) - never touches unrelated plugin suites.
  *   - Reads MDM / Layer 3 `agency-config.json` defaults (`packs.upstreamRepo`, `packs.releaseTag`,
  *     `packs.releaseBaseUrl`, `enterpriseHub.catalogMirrorUrl`, `skillSharing.gitRepo`).
@@ -17,10 +21,12 @@
  *   - Path confinement, symlink refusal, 15s timeout, redirect cap 3, and 10 MB payload cap.
  */
 
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { loadAgencyConfig } from './agency_config_loader.mjs';
 import {
   resolveAgencyMirrorBaseUrl,
@@ -30,6 +36,8 @@ import {
 import { fetchDisplayOnlyBulletin } from './bulletin_loader.mjs';
 import { httpsGetBuffer } from './tls_ca.mjs';
 
+const GITHUB_RAW_HOST = 'raw.githubusercontent.com';
+const GH_TOKEN_TIMEOUT_MS = 4000;
 const TAG_REF_RE = /^orbit-v\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/;
 const DEV_REF_RE = /^[a-zA-Z0-9._/-]{1,80}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -38,6 +46,76 @@ const SHA256_RE = /^[a-f0-9]{64}$/;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
 const LEDGER_NAME = '.orbit-manifest-files.json';
+
+export function resolveGitHubToken({ env = process.env, runGhToken = null, timeoutMs = GH_TOKEN_TIMEOUT_MS } = {}) {
+  const fromEnv = String((env && env.GITHUB_TOKEN) || '').trim() || String((env && env.GH_TOKEN) || '').trim();
+  if (fromEnv && !/[\s\r\n]/.test(fromEnv)) {
+    return Promise.resolve(fromEnv);
+  }
+  if (typeof runGhToken === 'function') {
+    return Promise.resolve()
+      .then(() => runGhToken())
+      .then((out) => {
+        const tok = String(out || '').trim();
+        return tok && !/[\s\r\n]/.test(tok) ? tok : '';
+      })
+      .catch(() => '');
+  }
+  return new Promise((resolve) => {
+    if (!env || !env.PATH || !String(env.PATH).trim()) {
+      resolve('');
+      return;
+    }
+    try {
+      execFile('gh', ['auth', 'token'], { shell: false, timeout: timeoutMs, maxBuffer: 64 * 1024, env }, (err, stdout) => {
+        if (err || !stdout) {
+          resolve('');
+          return;
+        }
+        const tok = String(stdout).trim();
+        resolve(tok && !/[\s\r\n]/.test(tok) ? tok : '');
+      });
+    } catch {
+      resolve('');
+    }
+  });
+}
+
+export function buildGitHubRawHeaders(urlStr, token) {
+  if (!token || typeof token !== 'string') return {};
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol === 'https:' && parsed.hostname.toLowerCase() === GITHUB_RAW_HOST) {
+      return { Authorization: `Bearer ${token}` };
+    }
+  } catch {
+    return {};
+  }
+  return {};
+}
+
+export function buildManagedFetchOptions(
+  targetUrl,
+  { isGitHubRaw = false, token = '', allowedHosts = null, maxBytes = MAX_FILE_BYTES, timeoutMs = TIMEOUT_MS } = {}
+) {
+  const sendAuth = Boolean(isGitHubRaw);
+  return {
+    allowedHosts,
+    maxBytes,
+    timeoutMs,
+    headers: sendAuth ? buildGitHubRawHeaders(targetUrl, token) : {},
+    authHost: sendAuth ? GITHUB_RAW_HOST : '',
+  };
+}
+
+export function formatSyncFetchError(err, { hasToken = false, isGitHubRaw = false } = {}) {
+  const baseMsg = String((err && err.message) || err || 'Download failed');
+  const is404 = (err && err.statusCode === 404) || /\bHTTP 404\b/.test(baseMsg);
+  if (isGitHubRaw && !hasToken && is404) {
+    return `${baseMsg}\nHint: If this repository is private, run \`gh auth login\` or set GITHUB_TOKEN and retry.`;
+  }
+  return baseMsg;
+}
 
 const ALLOWED_PLUGINS = new Set([
   'orbit-hub',
@@ -80,7 +158,7 @@ function parseArgs(argv) {
     else if (a === '--sync-agency') opts.syncAgency = true;
     else if (a === '-h' || a === '--help') {
       console.log(
-        'Usage: node incremental-sync.mjs [--repo <owner/repo>] [--ref orbit-v1.3.0] ' +
+        'Usage: node incremental-sync.mjs [--repo <owner/repo>] [--ref orbit-v1.3.1] ' +
           '[--release-base-url https://mirror.agency.gov/orbit] [--plugins orbit-hub,...] ' +
           '[--skill <slug>] [--sync-agency] [--sync-bulletin] [--dry-run]'
       );
@@ -213,7 +291,7 @@ async function main() {
   }
 
   const effectiveRepo = opts.repo || cfgPacks.upstreamRepo || '';
-  const effectiveRef = opts.ref || cfgPacks.releaseTag || 'orbit-v1.3.0';
+  const effectiveRef = opts.ref || cfgPacks.releaseTag || 'orbit-v1.3.1';
   const effectiveReleaseBase = validateMirrorBaseUrl(opts.releaseBaseUrl || cfgPacks.releaseBaseUrl || '');
 
   // Allow agency-only or bulletin-only sync runs when no upstream core repo/mirror is set
@@ -235,6 +313,7 @@ async function main() {
 
   let baseUrl;
   let allowedHosts;
+  let isGitHubRaw = false;
   if (effectiveReleaseBase) {
     baseUrl = `${effectiveReleaseBase}/${encodeURIComponent(effectiveRef)}`;
     allowedHosts = new Set([new URL(effectiveReleaseBase).hostname.toLowerCase()]);
@@ -242,15 +321,30 @@ async function main() {
     if (!REPO_RE.test(effectiveRepo)) {
       throw new Error('Provide --repo <owner/repo> matching GitHub owner/name syntax.');
     }
-    baseUrl = `https://raw.githubusercontent.com/${effectiveRepo}/${encodeURIComponent(effectiveRef)}`;
-    allowedHosts = new Set(['raw.githubusercontent.com']);
+    baseUrl = `https://${GITHUB_RAW_HOST}/${effectiveRepo}/${encodeURIComponent(effectiveRef)}`;
+    allowedHosts = new Set([GITHUB_RAW_HOST]);
+    isGitHubRaw = true;
   }
 
-  const manifestBuf = await httpsGetBuffer(`${baseUrl}/catalog-manifest.json`, {
-    allowedHosts,
-    maxBytes: 2 * 1024 * 1024,
-    timeoutMs: TIMEOUT_MS,
-  });
+  const ghToken = isGitHubRaw ? await resolveGitHubToken() : '';
+  const fetchManagedBuffer = async (targetUrl, maxBytes) => {
+    try {
+      return await httpsGetBuffer(
+        targetUrl,
+        buildManagedFetchOptions(targetUrl, {
+          isGitHubRaw,
+          token: ghToken,
+          allowedHosts,
+          maxBytes,
+          timeoutMs: TIMEOUT_MS,
+        })
+      );
+    } catch (err) {
+      throw new Error(formatSyncFetchError(err, { hasToken: Boolean(ghToken), isGitHubRaw }));
+    }
+  };
+
+  const manifestBuf = await fetchManagedBuffer(`${baseUrl}/catalog-manifest.json`, 2 * 1024 * 1024);
   const manifest = JSON.parse(manifestBuf.toString('utf-8').replace(/^\uFEFF/, ''));
   if (!manifest || manifest.schemaVersion !== '1.0' || !manifest.plugins) {
     throw new Error('Invalid remote catalog-manifest.json');
@@ -307,7 +401,7 @@ async function main() {
         continue;
       }
       const remoteUrl = `${baseUrl}/${meta.path}/${relFile}`;
-      const buf = await httpsGetBuffer(remoteUrl, { allowedHosts, maxBytes: MAX_FILE_BYTES, timeoutMs: TIMEOUT_MS });
+      const buf = await fetchManagedBuffer(remoteUrl, MAX_FILE_BYTES);
       const actualHash = sha256Buf(buf);
       if (actualHash !== expectedHash) {
         throw new Error(`SHA-256 mismatch for ${pluginName}/${relFile}: expected ${expectedHash}, got ${actualHash}`);
@@ -355,7 +449,9 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error(`ERROR: ${err.message}`);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(`ERROR: ${err.message}`);
+    process.exit(1);
+  });
+}

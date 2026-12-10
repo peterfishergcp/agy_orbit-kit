@@ -29,8 +29,13 @@ Run the bundled `incremental-sync.mjs` script using Node.js:
   ```
 - **Explicit upstream repo and release tag override (when `agency-config.json` does not set `packs.upstreamRepo`):**
   ```bash
-  node ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/incremental-sync.mjs --repo <ORG/REPO> --ref orbit-v1.3.0
+  node ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/incremental-sync.mjs --repo <ORG/REPO> --ref orbit-v1.3.1
   ```
+
+### Private Repository Sign-In (`orbit-v1.3.1`+)
+- For private GitHub repositories, `incremental-sync.mjs` automatically reads `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token` (via `execFile` with no shell) and sends `Authorization: Bearer` **only** to `https://raw.githubusercontent.com` (never to `--release-base-url` mirror hosts, any other host, or cross-host redirects). Tokens are never printed, logged, or persisted.
+- If no token is available on a private repo, the updater exits cleanly with a hint to run `gh auth login` or set `GITHUB_TOKEN`.
+- **Upgrading from installs older than `orbit-v1.3.1`:** Reinstall once using Step 2 (or the 1-line reinstall prompt) because pre-1.3.1 updaters cannot sign in to private repos.
 
 ### What `incremental-sync.mjs` Does Automatically:
 1. Pulls SHA-256-verified approved agency skills + display-only `mwf-bulletin.json` from `enterpriseHub.catalogMirrorUrl` (or `skillSharing.gitRepo`) into `~/.gemini/config/plugins/orbit-agency-skills/` when configured.
@@ -47,11 +52,11 @@ Run the bundled `incremental-sync.mjs` script using Node.js:
 
 ## Step 2: Optional Full Suite Re-Install (When Adding a New Layer 2 Pack or Major Release)
 
-To install a brand-new plugin pack or re-run the modular bundle installer from a pinned release tag (`orbit-v1.3.0`, verifying `dist/*.zip.sha256` fail-closed with zero `/tmp` writes):
+To install a brand-new plugin pack or re-run the modular bundle installer from a pinned release tag (`orbit-v1.3.1`, verifying `dist/*.zip.sha256` fail-closed with zero `/tmp` writes):
 ```bash
-bash ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/install-orbit-kit.sh --repo <ORG/REPO> --ref orbit-v1.3.0
+bash ~/.gemini/config/plugins/orbit-onboarding/skills/ob-update/scripts/install-orbit-kit.sh --repo <ORG/REPO> --ref orbit-v1.3.1
 ```
 On Windows PowerShell:
 ```powershell
-& "$env:USERPROFILE\.gemini\config\plugins\orbit-onboarding\skills\ob-update\scripts\install-orbit-kit.ps1" -Repo "<ORG/REPO>" -Ref "orbit-v1.3.0"
+& "$env:USERPROFILE\.gemini\config\plugins\orbit-onboarding\skills\ob-update\scripts\install-orbit-kit.ps1" -Repo "<ORG/REPO>" -Ref "orbit-v1.3.1"
 ```

@@ -17,7 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const SHARED_DIR = path.join(REPO_ROOT, 'layer1-core', 'shared');
 const BULLETIN_FILE = path.join(REPO_ROOT, 'bulletins', 'mwf-bulletin.json');
 const DIST_DIR = path.join(REPO_ROOT, 'dist');
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const RELEASE_TAG = `orbit-v${VERSION}`;
 
 const SIDECAR_DIRS = [
