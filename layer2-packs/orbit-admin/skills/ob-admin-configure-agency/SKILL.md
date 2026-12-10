@@ -23,7 +23,7 @@ Walk an agency IT Admin through defining their single declarative **Layer 3** po
 4. **Packs & Pinned Release (`packs`):**
    - Optional Layer 2 packs to include: `orbit-pack-gov` (government services), `orbit-pack-higher-ed` (grants & syllabus accessibility).
    - Confirm privileged `orbit-admin` stays limited to IT Admin workstations only (`adminEnabled: false` in the end-user policy).
-   - Pinned release tag (default `orbit-v1.2.2`).
+   - Pinned release tag (default `orbit-v1.2.3`).
 5. **Admin-Approved Skill Sharing (`skillSharing` & `enterpriseHub`):**
    - `local-export`: export scrubbed `SKILL.md` files locally to `~/.gemini/antigravity/plugin_data/orbit-kit/exports/` for ticket or peer review.
    - `git-repo` (Tier A central repo): specify target GitHub repository (`owner/repo`), default branch (e.g. `main`), directory path (e.g. `approved-skills`), and optional HTTPS submission/PR URL. Remind the admin to enable branch protection requiring IT Admin review on PR merges.

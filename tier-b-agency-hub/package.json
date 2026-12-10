@@ -1,6 +1,6 @@
 {
   "name": "orbit-tier-b-agency-hub",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "private": true,
   "type": "module",
   "description": "Customer-owned Zone 2 Agency Skill, Bulletin & Telemetry Hub for Cloud Run + Identity-Aware Proxy (IAP). Pure Node.js 24 LTS — zero third-party runtime dependencies.",

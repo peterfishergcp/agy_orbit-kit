@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.2.2';
-const EXPECTED_TAG = 'orbit-v1.2.2';
+const EXPECTED_VERSION = '1.2.3';
+const EXPECTED_TAG = 'orbit-v1.2.3';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -465,6 +465,9 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
         let payload = mockState();
         if (String(url).includes('/api/deliverable/read')) {
           payload = { ok: true, name: 'sample.html', html: '<html><body>ok</body></html>' };
+        } else if (String(url).includes('/api/save-download')) {
+          events.saveDownload = (events.saveDownload || 0) + 1;
+          payload = { ok: true, savedPath: '/tmp/Downloads/sample.html', fileName: 'sample.html' };
         } else if (String(url).includes('/api/sandboxes/control')) {
           events.sandboxControl = (events.sandboxControl || 0) + 1;
           payload = { ok: true, result: { operationName: 'op-mock-1', operationStatus: 'RUNNING' }, auditLog: '# mock audit' };
@@ -520,8 +523,11 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
         return { then(cb) { return Promise.resolve(cb({ status: 200, json: () => ({ then(c2) { return Promise.resolve(c2(payload)); } }) })); } };
       },
     };
+    let allowPopup = true;
+    const openedUrls = [];
     sandbox.window = {
       location: {
+        origin: 'https://sidecar.local',
         search: '?entrypoint=sidebar',
         reload: () => { events.reload++; },
       },
@@ -540,7 +546,11 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
           openExternal: () => { events.openExternal++; },
         },
       },
-      open: () => { events.openExternal++; },
+      open: (u) => {
+        events.openExternal++;
+        openedUrls.push(String(u || ''));
+        return allowPopup ? { opener: true } : null;
+      },
       print: () => { events.print++; },
     };
     sandbox.URL = Object.assign(URL, { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} });
@@ -600,6 +610,39 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
     }
     if (events.toggleAuxPane < 1) {
       throw new Error(`${sc.name}: expected toggleAuxPane() cross-panel attempt with toast fallback`);
+    }
+
+    // Verify Orbit Preview unsandboxed browser download + Desktop popup-blocked fallback
+    if (sc.name === 'Orbit Preview') {
+      openedUrls.length = 0;
+      events.saveDownload = 0;
+      allowPopup = true;
+      const dlBtn = collect(body, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-cta') === 'download-html')[0];
+      if (!dlBtn) throw new Error('Orbit Preview: missing download-html button');
+      dlBtn.click();
+      await flushMicrotasks();
+      if (!openedUrls.some((u) => u.includes('/download?id=0123456789abcdef01234567'))) {
+        throw new Error(`Orbit Preview: Download HTML did not open unsandboxed /download?id=... helper (opened: ${openedUrls.join(', ')})`);
+      }
+      if (events.saveDownload !== 0) {
+        throw new Error('Orbit Preview: browser download mode should not clutter host ~/Downloads automatically');
+      }
+      const saveHostBtn = collect(body, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-cta') === 'save-host-downloads')[0];
+      if (!saveHostBtn) throw new Error('Orbit Preview: missing optional Save to Host ~/Downloads button in browser banner');
+      saveHostBtn.click();
+      await flushMicrotasks();
+      if (events.saveDownload !== 1) {
+        throw new Error('Orbit Preview: Save to Host ~/Downloads button did not POST /api/save-download');
+      }
+      // Now test Antigravity Desktop fallback (window.open returns null)
+      allowPopup = false;
+      const dlBtn2 = collect(body, (n) => n.tagName === 'BUTTON' && n.getAttribute('data-cta') === 'download-html')[0];
+      dlBtn2.click();
+      await flushMicrotasks();
+      if (events.saveDownload !== 2) {
+        throw new Error('Orbit Preview: popup-blocked Desktop fallback did not POST /api/save-download');
+      }
+      allowPopup = true;
     }
 
     // Verify Orbit Admin Sandbox Fleet 2-step Wake/Park confirmation button is clickable (never disabled="false")
@@ -678,6 +721,16 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
     const st = mod.buildState();
     if (!st || st.ok !== true || st.suiteVersion !== EXPECTED_VERSION || !st.agency || !st.agency.config) {
       throw new Error(`${sc.name}: buildState() failed validation (ok=${st && st.ok}, ver=${st && st.suiteVersion})`);
+    }
+    if (sc.name === 'Orbit Preview') {
+      const helper = mod.buildDownloadHelperPage();
+      if (!helper || !helper.html.includes('/api/download?id=') || !helper.headers['Content-Security-Policy'].includes("script-src 'sha256-")) {
+        throw new Error('Orbit Preview: buildDownloadHelperPage() missing strict SHA-256 CSP or /api/download bridge');
+      }
+      const dlHeaders = mod.buildDownloadResponseHeaders(mod.sanitizeExportFilename('../bad name/report', 'Report'));
+      if (dlHeaders['Content-Disposition'] !== 'attachment; filename="report.html"' || dlHeaders['X-Content-Type-Options'] !== 'nosniff') {
+        throw new Error(`Orbit Preview: hardened download headers check failed (${JSON.stringify(dlHeaders)})`);
+      }
     }
   }
   return verifiedSummary.join(', ') + ' + 4/4 buildState() ok';

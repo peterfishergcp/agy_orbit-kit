@@ -34,13 +34,45 @@
   let selectedId = '';
   let selectedName = '';
   let selectedHtml = '';
+  let saveBanner = null; // { mode: 'browser' | 'host', badge, pathText, tip, savedPath }
   let brandInfo = { shortPrefix: 'Orbit', displayName: 'Public Sector Agency', sourceLabel: 'Local Default' };
   const viewRoot = document.getElementById('view-root');
+
+  function openInUnsandboxedTab(urlPath) {
+    const baseOrigin =
+      window.location && window.location.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : 'http://127.0.0.1';
+    const fullUrl = new URL(urlPath, baseOrigin).href;
+    let opened = null;
+    try {
+      opened = window.open(fullUrl, '_blank');
+    } catch (_) {
+      opened = null;
+    }
+    if (!opened) return false;
+    try {
+      opened.opener = null;
+    } catch (_) {}
+    return true;
+  }
+
+  function copyPathSafe(text) {
+    const str = String(text || '');
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(str).then(
+        () => true,
+        () => false
+      );
+    }
+    return Promise.resolve(false);
+  }
 
   async function selectArtifact(fileObj) {
     if (!fileObj) return;
     selectedId = fileObj.id;
     selectedName = fileObj.name;
+    saveBanner = null;
     const res = await UI.apiPost('/api/deliverable/read', { id: fileObj.id });
     if (res && res.ok) {
       selectedHtml = res.html || '';
@@ -65,7 +97,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · ' + files.length + ' HTML artifact' + (files.length === 1 ? '' : 's') + ' indexed';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.2.2');
+    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.2.3');
     if (files.length > 0 && (!selectedId || !files.some((f) => f.id === selectedId))) {
       await selectArtifact(files[0]);
       return;
@@ -73,27 +105,135 @@
     render();
   }
 
-  function downloadCurrent() {
-    if (!selectedName || !selectedHtml) {
+  async function saveToHostDownloads(customTip) {
+    if (!selectedId) {
+      UI.showToast('No artifact loaded to save.');
+      return false;
+    }
+    try {
+      const res = await UI.apiPost('/api/save-download', { id: selectedId });
+      if (res && res.ok) {
+        saveBanner = {
+          mode: 'host',
+          badge: '\u2713 Saved to Host Downloads',
+          pathText: res.savedPath || ('Downloads/' + (res.fileName || selectedName)),
+          tip:
+            customTip ||
+            'Saved directly to the host machine Downloads folder. Double-click to open or print in Chrome, Safari, or Edge.',
+          savedPath: res.savedPath || '',
+        };
+        UI.showToast('Saved to Downloads/' + (res.fileName || selectedName));
+        render();
+        return true;
+      }
+      UI.showToast('Save failed: ' + ((res && res.error) || 'Could not write to Downloads'));
+    } catch (_) {
+      UI.showToast('Could not save to Downloads - try Open in Browser instead.');
+    }
+    return false;
+  }
+
+  function downloadCurrent(customTip) {
+    if (!selectedId || !selectedName) {
       UI.showToast('No artifact loaded to download.');
       return;
     }
-    try {
-      const blob = new Blob([selectedHtml], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = el('a', { href: url, download: selectedName });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      UI.showToast('Downloaded ' + selectedName);
-    } catch {
-      UI.showToast('Download unavailable inside this preview frame.');
+    if (openInUnsandboxedTab('/download?id=' + encodeURIComponent(selectedId))) {
+      saveBanner = {
+        mode: 'browser',
+        badge: '\u2713 Download started in your browser',
+        pathText: selectedName,
+        tip:
+          customTip ||
+          'Check your browser Downloads bar (Cmd+J / Ctrl+J). Using a local Desktop install and want a direct host copy too? Click Save to Host.',
+        savedPath: '',
+      };
+      UI.showToast('Downloading ' + selectedName + ' in browser...');
+      render();
+      return;
     }
+    saveToHostDownloads(customTip);
+  }
+
+  function openCurrentInBrowser() {
+    if (!selectedId) {
+      UI.showToast('No artifact loaded to open.');
+      return;
+    }
+    if (openInUnsandboxedTab('/api/raw?id=' + encodeURIComponent(selectedId))) {
+      UI.showToast('Opened full-screen in browser tab');
+      return;
+    }
+    saveToHostDownloads(
+      'This app did not hand back a browser tab, so the file was saved to Downloads. Double-click it there to open in Chrome, Safari, or Edge.'
+    );
+  }
+
+  function printCurrent() {
+    if (!selectedId) {
+      UI.showToast('No artifact loaded to print.');
+      return;
+    }
+    if (openInUnsandboxedTab('/api/raw?id=' + encodeURIComponent(selectedId) + '&autoprint=1')) {
+      UI.showToast('Opened full-page print preview in browser tab');
+      return;
+    }
+    saveToHostDownloads('Saved to Downloads - open in Chrome, Safari, or Edge and press Cmd+P / Ctrl+P to print or save as PDF.');
   }
 
   function formatDate(iso) {
     return String(iso || '').slice(0, 10) || 'recent';
+  }
+
+  function buildSaveBannerNode() {
+    if (!saveBanner) return null;
+    const actionBtns = [];
+    if (saveBanner.mode === 'browser') {
+      actionBtns.push(
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          'data-cta': 'save-host-downloads',
+          text: 'Save to Host ~/Downloads',
+          onClick: () => saveToHostDownloads(),
+        })
+      );
+    } else if (saveBanner.savedPath) {
+      actionBtns.push(
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          'data-cta': 'copy-saved-path',
+          text: 'Copy Path',
+          onClick: () => {
+            copyPathSafe(saveBanner.savedPath).then((ok) => {
+              UI.showToast(ok ? 'Copied Downloads path to clipboard' : saveBanner.savedPath);
+            });
+          },
+        })
+      );
+    }
+    actionBtns.push(
+      el('button', {
+        type: 'button',
+        className: 'btn',
+        'aria-label': 'Dismiss download notice',
+        'data-cta': 'dismiss-save-banner',
+        text: '\u00D7',
+        onClick: () => {
+          saveBanner = null;
+          render();
+        },
+      })
+    );
+    return el('div', { className: 'save-confirm-banner', role: 'status', 'aria-live': 'polite' }, [
+      el('div', { className: 'save-confirm-main' }, [
+        el('span', { className: 'save-confirm-badge', text: saveBanner.badge }),
+        el('code', { className: 'save-confirm-path', text: saveBanner.pathText }),
+        el('span', { className: 'save-confirm-tip', text: saveBanner.tip }),
+      ]),
+      el('div', { className: 'save-confirm-actions' }, actionBtns),
+    ]);
   }
 
   function render() {
@@ -207,6 +347,8 @@
     }
 
     const nodes = [topSearch, chips];
+    const bannerNode = buildSaveBannerNode();
+    if (bannerNode) nodes.push(bannerNode);
 
     if (browseOpen || q) {
       if (filtered.length === 0) {
@@ -272,9 +414,10 @@
     picker.value = selectedId;
 
     const frame = el('iframe', {
+      id: 'preview-frame',
       className: 'preview-frame',
       title: selectedName || 'Artifact Preview',
-      sandbox: 'allow-scripts allow-modals allow-downloads',
+      sandbox: 'allow-scripts allow-forms allow-downloads allow-modals allow-popups',
       srcdoc: selectedHtml,
     });
 
@@ -283,20 +426,24 @@
         picker,
         el('button', {
           type: 'button',
+          className: 'btn',
+          'data-cta': 'open-in-browser',
+          text: 'Open in Browser \u2197',
+          onClick: openCurrentInBrowser,
+        }),
+        el('button', {
+          type: 'button',
           className: 'btn btn-cta',
           'data-cta': 'download-html',
-          text: 'Download HTML',
-          onClick: downloadCurrent,
+          text: 'Download HTML \u2193',
+          onClick: () => downloadCurrent(),
         }),
         el('button', {
           type: 'button',
           className: 'btn',
           'data-cta': 'print-hint',
           text: 'Print / PDF',
-          onClick: () => {
-            if (typeof window.print === 'function') window.print();
-            UI.showToast('Use Download HTML for full-page Chrome/Edge Print to PDF.');
-          },
+          onClick: printCurrent,
         }),
       ]),
       frame
@@ -312,6 +459,19 @@
     await loadState();
     UI.showToast('Refreshed artifact index.');
   });
+
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('message', (ev) => {
+      const frame = document.getElementById('preview-frame');
+      if (!frame || !ev || ev.source !== frame.contentWindow) return;
+      if (!ev.data || ev.data.type !== 'orbit-preview-action') return;
+      if (ev.data.action === 'print') {
+        printCurrent();
+      } else if (ev.data.action === 'download') {
+        downloadCurrent();
+      }
+    });
+  }
 
   let lastAutoRefreshMs = Date.now();
   const maybeAutoRefresh = () => {
