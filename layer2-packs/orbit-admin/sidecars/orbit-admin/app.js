@@ -369,7 +369,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.2.3');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.3.0');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -578,7 +578,7 @@
     const pbAccents = ['blue', 'red', 'green', 'amber'];
     const cards = (state.playbooks || []).map((pb, idx) => {
       const accent =
-        pb.slug.includes('iam') || pb.slug.includes('wif')
+        pb.slug.includes('iam') || pb.slug.includes('wif') || pb.slug.includes('spend-cap')
           ? 'red'
           : pb.slug.includes('adoption') || pb.slug.includes('model')
             ? 'blue'
@@ -1148,6 +1148,15 @@
     ]);
   }
 
+  function buildUserSpendCapsPrompt(projId) {
+    const p = String(projId || activeProject || '<YOUR_PROJECT_ID>').trim() || '<YOUR_PROJECT_ID>';
+    return (
+      '/ob-admin-user-spend-caps Guide me step-by-step (read-only discovery first; print exact dry-run + rollback commands from assets/spend-cap/README.md and PAUSE for explicit confirmation before any mutation) through deploying a server-side cap, applied within minutes, for reseller or channel-billed project ' +
+      p +
+      '. Note: stores the user\'s email and usage totals; never prompts, code or responses. Start in ENFORCEMENT_MODE=monitor, check inference_response usage entries, warn if jsonPayload.output is present, list existing project deny policies, and verify roles/iam.denyAdmin at the organization level.'
+    );
+  }
+
   function buildLiveTelemetrySetupPrompt(projId, missingSources) {
     const p = String(projId || activeProject || '<YOUR_PROJECT_ID>').trim() || '<YOUR_PROJECT_ID>';
     const missingNote =
@@ -1155,13 +1164,13 @@
         ? ' Sources currently showing Setup: ' + missingSources.join(', ') + '.'
         : '';
     return (
-      '/ob-admin-adoption-dashboard Guide me step-by-step through enabling 1-click Keyless Live GCP REST telemetry, per-user token logging, and project spend caps for project ' +
+      '/ob-admin-adoption-dashboard Guide me step-by-step through enabling 1-click Keyless Live GCP REST telemetry, per-user token logging, and spend caps for project ' +
       p +
       ' (zero service-account JSON keys).' +
       missingNote +
       ' Follow the 4-step safe admin protocol (always dry-run first and PAUSE for my explicit approval before any mutating command): ' +
       '(1) Read-only verify active gcloud sign-in and project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project) plus required viewer roles (roles/discoveryengine.viewer, roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer) and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling, billingbudgets). ' +
-      '(2) Per-User Antigravity Token Logging (Zero Prompt PII): instruct me to enable Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging (leave Prompts and responses logging OFF unless eDiscovery is approved), then print dry-run commands to route businessaicode.googleapis.com/inference_response to BigQuery via EITHER Option A (_Default Observability Analytics link: gcloud logging buckets update _Default --location=global --enable-analytics --project=' +
+      '(2) Per-User Antigravity Token Logging: instruct me to enable Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging (leave Prompts and responses logging OFF unless eDiscovery is approved), then print dry-run commands to route businessaicode.googleapis.com/inference_response to BigQuery via EITHER Option A (_Default Observability Analytics link: gcloud logging buckets update _Default --location=global --enable-analytics --project=' +
       p +
       ' && gcloud logging links create default_logs_link --bucket=_Default --location=global --project=' +
       p +
@@ -1181,9 +1190,11 @@
       ' + rollback (gcloud logging links delete trace_link --bucket=_Trace --location=global --project=' +
       p +
       '). ' +
-      '(4) Hard Project Monthly Spend Caps & Single-User Guardrail: print dry-run gcloud services enable billingbudgets.googleapis.com --project=' +
+      '(4) Project Monthly Spend Caps OR Reseller Per-User Spend Caps: ' +
+      'Option A (Direct Cloud Billing): print dry-run gcloud services enable billingbudgets.googleapis.com --project=' +
       p +
-      ', guide me to Gemini Enterprise -> Usage & spend -> Usage -> Project monthly spend limit -> Set limit scoped to 1 project + Vertex AI (aiplatform.googleapis.com, Service ID C7E2-9256-1C43 - caps GE PayGo, Agent Platform, Antigravity & 3P Claude) plus optional Cloud Run (run.googleapis.com, 152E-C115-5142) and Limit any single-user\'s quota (Multiplier 1x-10x), noting that reseller billing accounts do not support hard spend caps. ' +
+      ', guide me to Gemini Enterprise -> Usage & spend -> Usage -> Project monthly spend limit -> Set limit scoped to 1 project + Vertex AI (aiplatform.googleapis.com, Service ID C7E2-9256-1C43 - caps GE PayGo, Agent Platform, Antigravity & 3P Claude) plus optional Cloud Run (run.googleapis.com, 152E-C115-5142) and Limit any single-user\'s quota (Multiplier 1x-10x). ' +
+      'Option B (Reseller or channel-billed projects where Cloud Billing per-user spend caps are unavailable): offer /ob-admin-user-spend-caps (log sink -> Pub/Sub -> Cloud Run -> Firestore agy-spend-caps -> security group -> IAM deny policy; a server-side cap, applied within minutes, starting in monitor mode; stores the user\'s email and usage totals; never prompts, code or responses). ' +
       '(5) Once verified, tell me to click "Refresh Live" in Orbit Admin -> Dashboards & Tokenomics.'
     );
   }
@@ -1193,7 +1204,11 @@
     if (!tok || !tok.baic || !tok.baic.available) missing.push('Per-User Token Logs (Metadata Logging -> BigQuery)');
     if (!tok || !tok.ge || !tok.ge.available) missing.push('trace_link._AllSpans');
     if (!tok || !tok.spendCaps || !tok.spendCaps.available || tok.spendCaps.status !== 'configured') {
-      missing.push('Project Monthly Spend Caps (billingbudgets.googleapis.com + aiplatform.googleapis.com)');
+      const capReason =
+        tok && tok.spendCaps && (tok.spendCaps.status === 'permission-denied' || tok.spendCaps.status === 'no-billing')
+          ? 'Project Spend Caps (billing viewer/reseller check - offer /ob-admin-user-spend-caps for reseller per-user caps)'
+          : 'Project Monthly Spend Caps (billingbudgets.googleapis.com + aiplatform.googleapis.com, or /ob-admin-user-spend-caps on reseller-billed projects)';
+      missing.push(capReason);
     }
     return buildLiveTelemetrySetupPrompt(projId, missing);
   }
@@ -1449,6 +1464,22 @@
       const deLocs = Array.isArray(src.discoveryEngineLocations) && src.discoveryEngineLocations.length > 0
         ? ' (' + src.discoveryEngineLocations.join(' + ') + ')'
         : '';
+      const userCapsPillCls = !src.userCaps
+        ? 'pill pill-gold'
+        : src.userCapsStale
+        ? 'pill pill-gold'
+        : src.userCapsMode === 'enforce'
+        ? 'pill pill-ok'
+        : 'pill pill-soft';
+      const userCapsPillText = !src.userCaps
+        ? 'Setup: User Caps'
+        : src.userCapsStale
+        ? 'User Caps: service not reporting'
+        : src.userCapsMode === 'enforce'
+        ? 'Live: User Caps (Blocking On)'
+        : src.userCapsMode === 'monitor'
+        ? 'Live: User Caps (Metering Only)'
+        : 'Live: User Caps (Mode Unknown)';
       const sourcePills = [
         el('span', { className: src.discoveryEngine ? 'pill pill-ok' : 'pill pill-gold', text: (src.discoveryEngine ? 'Live: ' : 'Setup: ') + 'Discovery Engine' + deLocs }),
         el('span', { className: src.cloudRun ? 'pill pill-ok' : 'pill pill-gold', text: (src.cloudRun ? 'Live: ' : 'Setup: ') + 'Cloud Run' }),
@@ -1456,6 +1487,7 @@
         el('span', { className: src.traceBigQuery ? 'pill pill-ok' : 'pill pill-gold', text: (src.traceBigQuery ? 'Live: ' : 'Setup: ') + traceDs + '._AllSpans' }),
         el('span', { className: src.perUserTokenLogs ? 'pill pill-ok' : 'pill pill-gold', text: (src.perUserTokenLogs ? 'Live: ' : 'Setup: ') + 'Per-User Tokens' }),
         el('span', { className: src.spendCaps ? 'pill pill-ok' : 'pill pill-gold', text: (src.spendCaps ? 'Live: ' : 'Setup: ') + 'Spend Caps' }),
+        el('span', { className: userCapsPillCls, text: userCapsPillText }),
         el('span', { className: src.billing ? 'pill pill-ok' : 'pill pill-gold', text: (src.billing ? 'Live: ' : 'Setup: ') + 'Billing' }),
       ];
       const traceFixCmd =
@@ -2219,6 +2251,14 @@
     return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  function fmtCapUsd(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return '';
+    return Number.isInteger(n)
+      ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+      : fmtUsd(n);
+  }
+
   function renderTokenomics() {
     const guard = (state.agency && state.agency.config && state.agency.config.guardrails) || {};
     const floorUsd = Number(guard.monthlyCloudFloorUsd ?? 1500);
@@ -2229,6 +2269,20 @@
     const ge = (tok && tok.ge) || { available: false, totalCalls: 0, totalInputTokens: 0, totalOutputTokens: 0, totalTokens: 0, models: [] };
     const seats = (tok && tok.seats) || { provisioned: calcSeats, paid: 0, trial: 0, allTrial: false, activeConfigs: 0 };
     const caps = (tok && tok.spendCaps) || { available: false, status: 'unavailable', aiPlatformCap: null, cloudRunCap: null, projectBudgets: [] };
+    const uc = (tok && tok.userCaps) || {};
+    const ucRawRows = Array.isArray(uc.rows) ? uc.rows : [];
+    const currentMonthUtc = String(uc.currentMonth || new Date().toISOString().slice(0, 7));
+    const ucMonthRows = ucRawRows.filter((r) => String((r && r.month) || '') === currentMonthUtc);
+    const ucModeRaw = String(uc.mode || 'unknown').toLowerCase();
+    const ucMode = ucModeRaw === 'monitor' || ucModeRaw === 'enforce' ? ucModeRaw : 'unknown';
+    const ucCapUsd =
+      uc.monthlyCapUsd !== null && uc.monthlyCapUsd !== undefined && Number.isFinite(Number(uc.monthlyCapUsd))
+        ? Number(uc.monthlyCapUsd)
+        : null;
+    const ucUpdatedMs = uc.updatedAt ? Date.parse(uc.updatedAt) : NaN;
+    const ucIsStale = Boolean(uc.stale) || (Number.isFinite(ucUpdatedMs) ? Date.now() - ucUpdatedMs > 15 * 60 * 1000 : false);
+    const ucCappedCount = ucMonthRows.filter((r) => String((r && r.state) || '').toLowerCase() === 'capped').length;
+    const ucTotalUsd = Number(ucMonthRows.reduce((acc, r) => acc + (Number(r && r.usd) || 0), 0).toFixed(4));
     const unifiedModels = (tok && Array.isArray(tok.unifiedModels) ? tok.unifiedModels : []);
 
     const daysSel = el('select', { className: 'select', 'aria-label': 'Tokenomics window' }, [
@@ -2341,16 +2395,62 @@
       capCardClass = caps.aiPlatformCap.isHardSpendCap ? 'tele-kpi-card tele-kpi-green' : 'tele-kpi-card tele-kpi-gold';
     } else if (caps.status === 'api-disabled') {
       capVal = 'Enable Budgets API';
-      capSub = 'Enable billingbudgets.googleapis.com to verify hard aiplatform + run caps';
+      capSub = 'Enable billingbudgets.googleapis.com to check project monthly spend caps';
       capCardClass = 'tele-kpi-card tele-kpi-gold';
     } else if (caps.status === 'permission-denied') {
       capVal = 'Viewer Role Needed';
-      capSub = 'Grant roles/billing.viewer to read project monthly spend caps';
+      capSub = 'Grant roles/billing.viewer to read project monthly spend caps (or use reseller option below)';
+      capCardClass = 'tele-kpi-card tele-kpi-gold';
+    } else if (caps.status === 'no-billing') {
+      capVal = 'No Direct Billing';
+      capSub = 'Reseller or unlinked billing account; Cloud Billing spend caps unavailable';
       capCardClass = 'tele-kpi-card tele-kpi-gold';
     } else if (caps.cloudRunCap) {
       capVal = 'Run: ' + fmtUsd(caps.cloudRunCap.amountUsd || 0) + '/mo';
       capSub = 'Cloud Run capped; add aiplatform.googleapis.com cap for AI PayGo';
       capCardClass = 'tele-kpi-card tele-kpi-gold';
+    }
+
+    const showResellerCapHint = Boolean(tok) && !caps.aiPlatformCap;
+    const capKpiChildren = [
+      el('div', { className: 'tele-kpi-label', text: 'Project & User Spend Caps' }),
+      el('div', { className: 'tele-kpi-val', id: 'kpi-project-cap-val', text: capVal }),
+      el('div', { className: 'tele-kpi-sub', id: 'kpi-project-cap-sub', text: capSub }),
+    ];
+    if (tok || uc.available || ucMonthRows.length > 0) {
+      let ucLine = uc.available
+        ? ucMode === 'monitor'
+          ? 'User caps (' + currentMonthUtc + '): metering only - nobody is blocked · ' + ucMonthRows.length + ' user(s)'
+          : ucMode === 'enforce'
+          ? 'User caps (' + currentMonthUtc + '): blocking is on · ' + ucCappedCount + ' capped / ' + ucMonthRows.length + ' user(s)'
+          : 'User caps (' + currentMonthUtc + '): mode unknown · ' + ucMonthRows.length + ' user(s)'
+        : 'User caps: Not set up (optional reseller option)';
+      if (uc.available && ucCapUsd !== null) ucLine += ' · default cap ' + fmtCapUsd(ucCapUsd);
+      if (uc.available && ucIsStale) ucLine += ' · service not reporting';
+      capKpiChildren.push(
+        el('div', {
+          className: 'tele-kpi-sub',
+          id: 'kpi-user-caps-line',
+          style: { marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed var(--ob-border)' },
+          text: ucLine,
+        })
+      );
+    }
+    if (showResellerCapHint) {
+      const isResellerOrPerm = caps.status === 'permission-denied' || caps.status === 'no-billing';
+      capKpiChildren.push(
+        el('button', {
+          type: 'button',
+          id: 'btn-reseller-user-spend-caps',
+          className: 'btn',
+          style: { marginTop: '6px', fontSize: '11px', padding: '4px 8px' },
+          'data-cta': 'tokenomics-reseller-spend-caps',
+          text: isResellerOrPerm
+            ? 'Reseller / Permission Needed? /ob-admin-user-spend-caps \u2192'
+            : 'Reseller Per-User Caps: /ob-admin-user-spend-caps \u2192',
+          onClick: () => UI.dispatchPrompt(buildUserSpendCapsPrompt(activeProject), 'Per-User Spend Caps Setup'),
+        })
+      );
     }
 
     nodes.push(
@@ -2370,15 +2470,146 @@
           el('div', { className: 'tele-kpi-val', text: thirdPartyVal }),
           el('div', { className: 'tele-kpi-sub', text: thirdPartySub }),
         ]),
-        el('div', { className: capCardClass }, [
-          el('div', { className: 'tele-kpi-label', text: 'Project Spend Caps (Hard)' }),
-          el('div', { className: 'tele-kpi-val', text: capVal }),
-          el('div', { className: 'tele-kpi-sub', text: capSub }),
-        ]),
+        el('div', { className: capCardClass, id: 'kpi-project-spend-caps' }, capKpiChildren),
       ])
     );
 
-    // 3. Per-User Token, WTU & Est. Cost Leaderboard (Antigravity / AI Dev Tools)
+    const buildUserCapsCard = (rows, isFallback) => {
+      const modePillCls = ucMode === 'enforce' ? 'pill pill-err' : ucMode === 'monitor' ? 'pill pill-gold' : 'pill pill-soft';
+      const modePillTxt =
+        ucMode === 'enforce'
+          ? 'Blocking is on'
+          : ucMode === 'monitor'
+          ? 'Metering only - nobody is blocked'
+          : 'Mode unknown';
+      const modeSubTxt =
+        ucMode === 'enforce'
+          ? 'Service is in enforce mode (blocking is on). '
+          : ucMode === 'monitor'
+          ? 'Service is in monitor mode (metering only; nobody is blocked). '
+          : 'Service status/service document not found; mode is unknown. ';
+      const headerBadges = [
+        el('span', { className: modePillCls, id: 'user-caps-mode-badge', text: modePillTxt }),
+      ];
+      if (ucIsStale) {
+        headerBadges.push(el('span', { className: 'pill pill-gold', id: 'user-caps-stale-badge', text: 'Service not reporting' }));
+      }
+      headerBadges.push(
+        el('span', {
+          className: 'pill pill-soft',
+          id: 'user-caps-mtd-badge',
+          text:
+            fmtUsd(ucTotalUsd) +
+            ' MTD (' +
+            currentMonthUtc +
+            ')' +
+            (ucCappedCount > 0 ? ' · ' + ucCappedCount + ' capped' : ''),
+        })
+      );
+
+      return el('div', { className: 'card', id: 'user-caps-leaderboard' }, [
+        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+          el('div', null, [
+            el('h3', {
+              className: 'card-title',
+              text:
+                (isFallback ? 'Per-User Tokenomics & User Caps (' : 'User Caps - Server-Side Totals (') +
+                rows.length +
+                ' · ' +
+                currentMonthUtc +
+                ')',
+            }),
+            el('p', {
+              className: 'muted',
+              text:
+                modeSubTxt +
+                (isFallback
+                  ? 'Firestore agy-spend-caps (shown while log-based per-user rows are empty or zero-retention exclusion is active). '
+                  : 'Firestore agy-spend-caps/usage & status/service. ') +
+                'Current UTC month (' +
+                currentMonthUtc +
+                ') only. Server-side cap, applied within minutes; stores the user\'s email and usage totals; never prompts, code or responses.',
+            }),
+          ]),
+          el('div', { className: 'sb-badge-row' }, headerBadges),
+        ]),
+        rows.length > 0
+          ? el('div', { style: { overflowX: 'auto' } }, [
+              el('table', { className: 'data-table' }, [
+                el('thead', null, [
+                  el('tr', null, [
+                    el('th', { text: 'User' }),
+                    el('th', { text: 'Month' }),
+                    el('th', { text: 'Spend vs default cap (' + currentMonthUtc + ')' }),
+                    el('th', { text: 'State' }),
+                    el('th', { text: 'WTU' }),
+                    el('th', { text: 'Tokens' }),
+                    el('th', { text: 'Calls' }),
+                    el('th', { text: 'Updated' }),
+                  ]),
+                ]),
+                el(
+                  'tbody',
+                  null,
+                  rows.map((r) => {
+                    const st = String((r && r.state) || 'ok').toLowerCase();
+                    const stCls = st === 'capped' ? 'pill pill-err' : st === 'cooldown' ? 'pill pill-gold' : 'pill pill-ok';
+                    const spendText =
+                      ucCapUsd !== null
+                        ? fmtUsd(r.usd || 0) + ' of ' + fmtCapUsd(ucCapUsd)
+                        : fmtUsd(r.usd || 0) + ' (default cap unknown)';
+                    return el('tr', null, [
+                      el('td', { text: r.user || '--' }),
+                      el('td', { text: r.month || '--' }),
+                      el('td', { style: { fontWeight: '600' }, text: spendText }),
+                      el('td', null, [
+                        el('span', {
+                          className: stCls,
+                          title: r.cooldownUntil ? 'Cooldown until ' + r.cooldownUntil : undefined,
+                          text: st,
+                        }),
+                      ]),
+                      el('td', { text: fmtExact(Math.round(r.wtu || 0)) }),
+                      el('td', { text: fmtCompact(r.tokens || 0) }),
+                      el('td', { text: fmtExact(r.calls || 0) }),
+                      el('td', { className: 'muted', text: (r.updatedAt || '').slice(0, 19) || '--' }),
+                    ]);
+                  })
+                ),
+              ]),
+            ])
+          : el('p', {
+              className: 'muted',
+              text: 'No usage records for ' + currentMonthUtc + ' yet (prior months are excluded from MTD totals).',
+            }),
+      ]);
+    };
+
+    const buildUserCapsNotConfiguredCard = () =>
+      el('div', { className: 'card', id: 'user-caps-setup-pill' }, [
+        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+          el('div', null, [
+            el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+              el('h3', { className: 'card-title', text: 'User Caps (Server-Side, Reseller Billing Option)' }),
+              el('span', { className: 'pill pill-gold', text: 'Setup: User Caps' }),
+            ]),
+            el('p', {
+              className: 'muted',
+              text: 'Server-side cap, applied within minutes, for reseller or channel-billed projects where Cloud Billing per-user spend caps are unavailable. Stores the user\'s email and usage totals; never prompts, code or responses.',
+            }),
+          ]),
+          el('button', {
+            type: 'button',
+            id: 'btn-setup-user-caps',
+            className: 'btn',
+            'data-cta': 'setup-user-caps',
+            text: 'Set Up User Caps (/ob-admin-user-spend-caps) \u2192',
+            onClick: () => UI.dispatchPrompt(buildUserSpendCapsPrompt(activeProject), 'Per-User Spend Caps Setup'),
+          }),
+        ]),
+      ]);
+
+    // 3. Per-User Token, WTU & Est. Cost Leaderboard (Antigravity / AI Dev Tools) OR Firestore User Caps Fallback
     const perUserRows = (baic.perUserBreakdown || []).slice(0, 25).map((u) =>
       el('tr', null, [
         el('td', { text: u.user }),
@@ -2407,46 +2638,71 @@
         ? 'Cloud Logging Sample: ' + baic.tableRef
         : 'Setup Required (Zero-PII Metadata Logging)';
 
-    nodes.push(
-      el('div', { className: 'card' }, [
-        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
-          el('div', null, [
-            el('h3', { className: 'card-title', text: 'Per-User Token, WTU & Est. PayGo Cost (Antigravity · Last ' + telemetryWindowDays + 'd)' }),
-            el('p', {
-              className: 'muted',
-              text: 'Sourced from businessaicode.googleapis.com/inference_response (cachedContentTokenCount is a subset of promptTokenCount and never double-counted).',
-            }),
-          ]),
-          el('span', { className: baic.available ? 'pill pill-ok' : 'pill pill-gold', text: sourceBadgeText }),
-        ]),
-        baic.note ? el('div', { className: 'hub-notice', text: baic.note }) : null,
-        perUserRows.length > 0
-          ? el('div', { style: { overflowX: 'auto' } }, [
-              el('table', { className: 'data-table' }, [
-                el('thead', null, [
-                  el('tr', null, [
-                    el('th', { text: 'User' }),
-                    el('th', { text: 'Provider' }),
-                    el('th', { text: 'Top Model' }),
-                    el('th', { text: 'Calls / Sess.' }),
-                    el('th', { text: 'Input' }),
-                    el('th', { text: 'Cache Hit' }),
-                    el('th', { text: 'Out / Thoughts' }),
-                    el('th', { text: 'WTU' }),
-                    el('th', { text: 'Est. PayGo' }),
-                    el('th', { text: 'Quota' }),
-                  ]),
-                ]),
-                el('tbody', null, perUserRows),
-              ]),
-            ])
-          : el('div', { className: 'hub-notice' }, [
-              el('span', {
-                text: 'No per-user Antigravity inference_response logs found yet for ' + (activeProject || 'this project') + '. Click "Set Up Per-User Logging & Spend Caps ->" above to enable zero-PII Metadata logging and route it to BigQuery.',
+    if (perUserRows.length > 0) {
+      nodes.push(
+        el('div', { className: 'card' }, [
+          el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+            el('div', null, [
+              el('h3', { className: 'card-title', text: 'Per-User Token, WTU & Est. PayGo Cost (Antigravity · Last ' + telemetryWindowDays + 'd)' }),
+              el('p', {
+                className: 'muted',
+                text: 'Sourced from businessaicode.googleapis.com/inference_response (cachedContentTokenCount is a subset of promptTokenCount and never double-counted).',
               }),
             ]),
-      ])
-    );
+            el('span', { className: baic.available ? 'pill pill-ok' : 'pill pill-gold', text: sourceBadgeText }),
+          ]),
+          baic.note ? el('div', { className: 'hub-notice', text: baic.note }) : null,
+          el('div', { style: { overflowX: 'auto' } }, [
+            el('table', { className: 'data-table' }, [
+              el('thead', null, [
+                el('tr', null, [
+                  el('th', { text: 'User' }),
+                  el('th', { text: 'Provider' }),
+                  el('th', { text: 'Top Model' }),
+                  el('th', { text: 'Calls / Sess.' }),
+                  el('th', { text: 'Input' }),
+                  el('th', { text: 'Cache Hit' }),
+                  el('th', { text: 'Out / Thoughts' }),
+                  el('th', { text: 'WTU' }),
+                  el('th', { text: 'Est. PayGo' }),
+                  el('th', { text: 'Quota' }),
+                ]),
+              ]),
+              el('tbody', null, perUserRows),
+            ]),
+          ]),
+        ])
+      );
+      if (uc.available || ucMonthRows.length > 0) {
+        nodes.push(buildUserCapsCard(ucMonthRows, false));
+      } else {
+        nodes.push(buildUserCapsNotConfiguredCard());
+      }
+    } else if (uc.available || ucMonthRows.length > 0) {
+      nodes.push(buildUserCapsCard(ucMonthRows, true));
+    } else {
+      nodes.push(
+        el('div', { className: 'card' }, [
+          el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap' } }, [
+            el('div', null, [
+              el('h3', { className: 'card-title', text: 'Per-User Token, WTU & Est. PayGo Cost (Antigravity · Last ' + telemetryWindowDays + 'd)' }),
+              el('p', {
+                className: 'muted',
+                text: 'Sourced from businessaicode.googleapis.com/inference_response (cachedContentTokenCount is a subset of promptTokenCount and never double-counted).',
+              }),
+            ]),
+            el('span', { className: baic.available ? 'pill pill-ok' : 'pill pill-gold', text: sourceBadgeText }),
+          ]),
+          baic.note ? el('div', { className: 'hub-notice', text: baic.note }) : null,
+          el('div', { className: 'hub-notice' }, [
+            el('span', {
+              text: 'No per-user Antigravity inference_response logs found yet for ' + (activeProject || 'this project') + '. Click "Set Up Per-User Logging & Spend Caps ->" above to enable Metadata logging and route it to BigQuery.',
+            }),
+          ]),
+        ]),
+        buildUserCapsNotConfiguredCard()
+      );
+    }
 
     // 4. Unified 1P & 3P Model Utilization (Antigravity BAIC + GE _AllSpans)
     const modelRows = unifiedModels.slice(0, 15).map((m) =>
@@ -2530,7 +2786,7 @@
           el('li', { text: 'Enable Zero-PII Metadata Logging: Google Cloud Console -> Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging -> Enabled (keep Prompts & responses logging OFF unless eDiscovery is approved).' }),
           el('li', { text: 'Export inference_response to BigQuery: Either upgrade _Default bucket for Observability Analytics + link to BigQuery, or create a scoped BigQuery Log Sink for businessaicode.googleapis.com/inference_response (>30d retention).' }),
           el('li', { text: 'Link Cloud Trace _AllSpans: Run gcloud logging links create trace_link --bucket=_Trace --location=global --project=' + pTarget + ' for Gemini Enterprise Web/Agent per-model tokens.' }),
-          el('li', { text: 'Set Hard Project Monthly Spend Limits & Single-User Cap: Enable billingbudgets.googleapis.com, then set Project monthly spend limit under Gemini Enterprise -> Usage & spend -> Usage scoped strictly to 1 project + Vertex AI (aiplatform.googleapis.com, caps GE/Antigravity PayGo & 3P Claude) plus optional Cloud Run (run.googleapis.com), and enable Limit any single-user\'s quota (1x-10x multiplier). Note: Hard spend caps require 1P direct Cloud Billing (reseller accounts are out of scope - keep PayGo above quota OFF + use budget alerts).' }),
+          el('li', { text: 'Set Project Monthly Spend Limits or Reseller Per-User Caps: On direct Cloud Billing, enable billingbudgets.googleapis.com, set Project monthly spend limit under Gemini Enterprise -> Usage & spend -> Usage scoped strictly to 1 project + Vertex AI (aiplatform.googleapis.com, caps GE/Antigravity PayGo & 3P Claude) plus optional Cloud Run (run.googleapis.com), and enable Limit any single-user\'s quota (1x-10x multiplier). On reseller or channel-billed projects where Cloud Billing per-user spend caps are unavailable, run /ob-admin-user-spend-caps (server-side cap, applied within minutes, starting in monitor mode; stores the user\'s email and usage totals; never prompts, code or responses).' }),
         ]),
       ])
     );
@@ -2883,7 +3139,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.2.3') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.3.0') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -2982,7 +3238,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.2.3' }),
+                    el('td', { text: s.version || '1.3.0' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3194,7 +3450,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.2.3';
+    const localSuiteVer = (state && state.suiteVersion) || '1.3.0';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3208,7 +3464,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.2.3') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.3.0') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
