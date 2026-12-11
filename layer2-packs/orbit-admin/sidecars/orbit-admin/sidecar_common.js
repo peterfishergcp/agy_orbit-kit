@@ -158,18 +158,63 @@
     }
   }
 
+  function resolveSidecarFetch() {
+    if (typeof window !== 'undefined' && window.sidecar && typeof window.sidecar.fetch === 'function') {
+      return window.sidecar.fetch.bind(window.sidecar);
+    }
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+      return window.fetch.bind(window);
+    }
+    return fetch;
+  }
+
+  async function parseApiResponse(r) {
+    if (!r || typeof r !== 'object') {
+      return { ok: false, status: 0, error: 'HTTP 0: Empty response from local sidecar.' };
+    }
+    let text = '';
+    let parsed = null;
+    if (typeof r.text === 'function') {
+      text = String((await r.text()) || '');
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {}
+      }
+    } else if (typeof r.json === 'function') {
+      try {
+        parsed = await r.json();
+      } catch {}
+    }
+    const status = typeof r.status === 'number' ? r.status : 0;
+    const isOk = typeof r.ok === 'boolean' ? r.ok : status >= 200 && status < 300;
+    if (!isOk || !parsed || typeof parsed !== 'object') {
+      const fallbackError =
+        'HTTP ' + status + ': ' + (text.trim().slice(0, 160) || r.statusText || 'Request failed');
+      const error =
+        (parsed && typeof parsed === 'object' && typeof parsed.error === 'string' && parsed.error) ||
+        fallbackError;
+      return parsed && typeof parsed === 'object'
+        ? Object.assign({}, parsed, { ok: false, status, error })
+        : { ok: false, status, error };
+    }
+    return parsed;
+  }
+
   async function apiGet(url) {
-    const r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' } });
-    return r.json();
+    const doFetch = resolveSidecarFetch();
+    const r = await doFetch(url, { method: 'GET', headers: { Accept: 'application/json' } });
+    return parseApiResponse(r);
   }
 
   async function apiPost(url, payload) {
-    const r = await fetch(url, {
+    const doFetch = resolveSidecarFetch();
+    const r = await doFetch(url, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify(payload || {}),
     });
-    return r.json();
+    return parseApiResponse(r);
   }
 
   function sanitizeDocsUrl(raw) {

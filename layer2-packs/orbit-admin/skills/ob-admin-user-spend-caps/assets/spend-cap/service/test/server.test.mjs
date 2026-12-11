@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
   loadConfig,
+  parseUserPrincipal,
   parseLogEntry,
   evaluate,
   makeApp,
   makeServer,
+  makeDenyPolicyBackend,
   validateWebhookUrl,
   extractIapUserEmail,
   sendAlertWebhook,
+  DENY_POLICY_SENTINEL_SUBJECT,
+  DENY_POLICY_PRINCIPAL_WARN_THRESHOLD,
 } from '../server.mjs';
 
 const env = {
@@ -56,8 +60,20 @@ function fakes() {
     async addUsage(u, minute) {
       if (docs.has(`seen/${u.insertId}`)) return null;
       docs.set(`seen/${u.insertId}`, {});
-      const key = `usage/${u.month}_${u.email}`;
-      const d = docs.get(key) || { user: u.email, month: u.month, usd: 0, wtu: 0, tokens: 0, calls: 0, vb: {} };
+      const docKey = u.docKey || u.email;
+      const key = `usage/${u.month}_${docKey}`;
+      const d = docs.get(key) || {
+        user: u.email,
+        month: u.month,
+        docKey,
+        principal: u.principal || `principal://goog/subject/${u.email}`,
+        principalKind: u.principalKind || 'google',
+        usd: 0,
+        wtu: 0,
+        tokens: 0,
+        calls: 0,
+        vb: {},
+      };
       d.usd += u.usd; d.wtu += u.wtu; d.tokens += u.tokens; d.calls += 1;
       d.vb[`m${minute}`] = (d.vb[`m${minute}`] || 0) + u.usd;
       docs.set(key, d);
@@ -374,4 +390,327 @@ test('GET /me enforces IAP x-goog-authenticated-user-email (401 fail-closed) and
   } finally {
     await new Promise((resolve) => srv.close(resolve));
   }
+});
+
+test('parseUserPrincipal parses standard Google and WIF principals and rejects malformed values', () => {
+  const g1 = parseUserPrincipal('user:Alice@Agency.gov');
+  assert.deepEqual(g1, {
+    kind: 'google',
+    principal: 'principal://goog/subject/alice@agency.gov',
+    poolId: null,
+    subject: 'alice@agency.gov',
+    email: 'alice@agency.gov',
+    display: 'alice@agency.gov',
+    docKey: 'alice@agency.gov',
+  });
+
+  const g2 = parseUserPrincipal('principal://goog/subject/Bob@Agency.gov');
+  assert.equal(g2.kind, 'google');
+  assert.equal(g2.docKey, 'bob@agency.gov');
+
+  const wEmail = parseUserPrincipal(
+    'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/Alice@Agency.gov'
+  );
+  assert.deepEqual(wEmail, {
+    kind: 'wif',
+    principal: 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/Alice@Agency.gov',
+    poolId: 'state-entra',
+    subject: 'Alice@Agency.gov',
+    email: 'alice@agency.gov',
+    display: 'alice@agency.gov',
+    docKey: 'wif_state-entra_alice@agency.gov',
+  });
+
+  const wOid = parseUserPrincipal(
+    'principal://iam.googleapis.com/locations/global/workforcePools/state-okta/subject/9b1deb4d-3b7d-4bad-9bdd'
+  );
+  assert.equal(wOid.kind, 'wif');
+  assert.equal(wOid.poolId, 'state-okta');
+  assert.equal(wOid.subject, '9b1deb4d-3b7d-4bad-9bdd');
+  assert.equal(wOid.email, '');
+  assert.equal(wOid.display, '9b1deb4d-3b7d-4bad-9bdd');
+  assert.equal(wOid.docKey, 'wif_state-okta_9b1deb4d-3b7d-4bad-9bdd');
+
+  for (const bad of [
+    '',
+    null,
+    'unknown',
+    'user:a/b@agency.gov',
+    'principal://iam.googleapis.com/locations/global/workforcePools/bad_pool/subject/alice@agency.gov',
+    'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/a/b',
+    'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/..',
+    'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/',
+    'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/alice bob',
+    'principalSet://iam.googleapis.com/locations/global/workforcePools/state-entra/group/g1',
+  ]) {
+    assert.equal(parseUserPrincipal(bad), null, `expected null for ${String(bad)}`);
+  }
+});
+
+test('loadConfig validates ENFORCEMENT_BACKEND, optional CAP_GROUP_EMAIL for iam_deny_policy, DENY_POLICY_ID, and WIF_POOL_ID', () => {
+  // Default backend remains cloud_identity_group and requires CAP_GROUP_EMAIL
+  const def = loadConfig(env);
+  assert.equal(def.errors.length, 0);
+  assert.equal(def.cfg.enforcementBackend, 'cloud_identity_group');
+  assert.equal(def.cfg.denyPolicyId, 'agy-spend-cap-deny');
+
+  // iam_deny_policy does NOT require CAP_GROUP_EMAIL
+  const wifCfg = loadConfig({
+    PROJECT_ID: 'demo-project',
+    MONTHLY_CAP_USD: '25',
+    ENFORCEMENT_MODE: 'enforce',
+    ENFORCEMENT_BACKEND: 'iam_deny_policy',
+    DENY_POLICY_ID: 'custom-wif-deny',
+    WIF_POOL_ID: 'state-entra',
+  });
+  assert.equal(wifCfg.errors.length, 0);
+  assert.equal(wifCfg.cfg.enforcementBackend, 'iam_deny_policy');
+  assert.equal(wifCfg.cfg.denyPolicyId, 'custom-wif-deny');
+  assert.equal(wifCfg.cfg.wifPoolId, 'state-entra');
+
+  // auto requires CAP_GROUP_EMAIL
+  const autoNoGroup = loadConfig({
+    PROJECT_ID: 'demo-project',
+    MONTHLY_CAP_USD: '25',
+    ENFORCEMENT_BACKEND: 'auto',
+  });
+  assert.ok(autoNoGroup.errors.some((e) => e.includes('CAP_GROUP_EMAIL')));
+
+  // Invalid backend / policy id / pool id rejected
+  assert.ok(loadConfig({ ...env, ENFORCEMENT_BACKEND: 'bogus' }).errors.some((e) => e.includes('ENFORCEMENT_BACKEND')));
+  assert.ok(loadConfig({ ...env, DENY_POLICY_ID: 'BAD/ID' }).errors.some((e) => e.includes('DENY_POLICY_ID')));
+  assert.ok(loadConfig({ ...env, WIF_POOL_ID: 'BAD_POOL' }).errors.some((e) => e.includes('WIF_POOL_ID')));
+});
+
+test('WIF log parsing and WIF GET /me header resolution (including fail-closed 401)', async () => {
+  const wifPrincipal = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/Dana@Agency.gov';
+  const wifOidPrincipal = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/oid-abc-123';
+
+  assert.equal(
+    extractIapUserEmail({ 'x-goog-authenticated-user-email': `accounts.google.com:${wifPrincipal}` }),
+    wifPrincipal
+  );
+  assert.equal(
+    extractIapUserEmail({ 'x-goog-authenticated-user-email': `sts.google.com:${wifPrincipal}` }),
+    wifPrincipal
+  );
+  assert.equal(extractIapUserEmail({ 'x-goog-authenticated-user-email': wifPrincipal }), wifPrincipal);
+  assert.equal(
+    extractIapUserEmail({ 'x-goog-authenticated-user-email': 'sts.google.com:principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/a/b' }),
+    null
+  );
+
+  const { cfg: wifCfg, errors } = loadConfig({
+    PROJECT_ID: 'demo-project',
+    MONTHLY_CAP_USD: '20',
+    ENFORCEMENT_MODE: 'monitor',
+    ENFORCEMENT_BACKEND: 'iam_deny_policy',
+    WIF_POOL_ID: 'state-entra',
+  });
+  assert.equal(errors.length, 0);
+
+  const parsed = parseLogEntry(entry(7.5, { labels: { user_id: wifPrincipal } }), wifCfg);
+  assert.equal(parsed.principalKind, 'wif');
+  assert.equal(parsed.principal, wifPrincipal);
+  assert.equal(parsed.email, 'dana@agency.gov');
+  assert.equal(parsed.docKey, 'wif_state-entra_dana@agency.gov');
+
+  const f = fakes();
+  const app = makeApp(wifCfg, f.store, f.group, () => T0);
+  await app.handleEntry(entry(7.5, { labels: { user_id: wifPrincipal } }));
+  await app.handleEntry(entry(12.0, { labels: { user_id: wifOidPrincipal } }));
+
+  const srv = makeServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  try {
+    // 1. Direct WIF principal in x-goog-authenticated-user-email
+    const rDirect = await httpGet(port, '/me', {
+      'x-goog-authenticated-user-email': `sts.google.com:${wifPrincipal}`,
+    });
+    assert.equal(rDirect.status, 200);
+    assert.equal(rDirect.body.user, 'dana@agency.gov');
+    assert.equal(rDirect.body.principalKind, 'wif');
+    assert.equal(rDirect.body.usd, 7.5);
+    assert.equal(rDirect.body.percent, 37.5);
+
+    // 2. Standard IAP email header matched via WIF_POOL_ID
+    const rPoolEmail = await httpGet(port, '/me', {
+      'x-goog-authenticated-user-email': 'accounts.google.com:dana@agency.gov',
+    });
+    assert.equal(rPoolEmail.status, 200);
+    assert.equal(rPoolEmail.body.principalKind, 'wif');
+    assert.equal(rPoolEmail.body.usd, 7.5);
+
+    // 3. Opaque WIF OID correlated via x-goog-authenticated-user-id alongside email header
+    const rOid = await httpGet(port, '/me', {
+      'x-goog-authenticated-user-email': 'accounts.google.com:oid-user@agency.gov',
+      'x-goog-authenticated-user-id': `sts.google.com:${wifOidPrincipal}`,
+    });
+    assert.equal(rOid.status, 200);
+    assert.equal(rOid.body.user, 'oid-abc-123');
+    assert.equal(rOid.body.principalKind, 'wif');
+    assert.equal(rOid.body.usd, 12);
+
+    // 4. Malformed WIF principal -> fail-closed 401
+    const rMalformed = await httpGet(port, '/me', {
+      'x-goog-authenticated-user-email': 'sts.google.com:principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/..',
+    });
+    assert.equal(rMalformed.status, 401);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+});
+
+test('makeDenyPolicyBackend handles etag optimistic concurrency, 409 retry, sentinel preservation, limit warning, and members()', async () => {
+  const { cfg: wifCfg } = loadConfig({
+    PROJECT_ID: 'demo-project',
+    MONTHLY_CAP_USD: '10',
+    ENFORCEMENT_MODE: 'enforce',
+    ENFORCEMENT_BACKEND: 'iam_deny_policy',
+    DENY_POLICY_ID: 'agy-spend-cap-deny',
+    WIF_POOL_ID: 'state-entra',
+  });
+  const sentinel = `principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/${DENY_POLICY_SENTINEL_SUBJECT}`;
+  const aliceWif = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/alice@agency.gov';
+  const bobWif = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/bob@agency.gov';
+
+  let etagNum = 1;
+  let forceConflictOnce = true;
+  let storedPolicy = {
+    name: 'policies/cloudresourcemanager.googleapis.com%2Fprojects%2Fdemo-project/denypolicies/agy-spend-cap-deny',
+    etag: 'etag-1',
+    displayName: 'Antigravity per-user spend cap (WIF)',
+    rules: [
+      {
+        denyRule: {
+          deniedPrincipals: [sentinel],
+          deniedPermissions: ['businessaicode.googleapis.com/locations.generateContent'],
+        },
+      },
+    ],
+  };
+  const calls = [];
+  const fakeApi = async (method, url, body) => {
+    calls.push({ method, url, etag: body?.etag });
+    assert.equal(
+      url,
+      'https://iam.googleapis.com/v2/policies/cloudresourcemanager.googleapis.com%2Fprojects%2Fdemo-project/denypolicies/agy-spend-cap-deny'
+    );
+    if (method === 'GET') {
+      return { status: 200, ok: true, json: structuredClone(storedPolicy) };
+    }
+    if (method === 'PUT') {
+      if (forceConflictOnce) {
+        forceConflictOnce = false;
+        etagNum += 1;
+        storedPolicy.etag = `etag-${etagNum}`;
+        return { status: 409, ok: false, json: { error: { message: 'etag mismatch' } } };
+      }
+      assert.equal(body.etag, storedPolicy.etag, 'PUT must send current etag');
+      etagNum += 1;
+      storedPolicy = { ...structuredClone(body), etag: `etag-${etagNum}` };
+      return { status: 200, ok: true, json: { name: 'operations/mock-op', done: true } };
+    }
+    throw new Error(`unexpected method ${method}`);
+  };
+
+  const backend = makeDenyPolicyBackend(wifCfg, fakeApi);
+
+  // Add Alice -> hits 409 conflict on first PUT, retries GET with new etag, succeeds on 2nd PUT
+  await backend.add(aliceWif);
+  assert.equal(calls.filter((c) => c.method === 'PUT').length, 2);
+  assert.deepEqual(storedPolicy.rules[0].denyRule.deniedPrincipals, [sentinel, aliceWif]);
+
+  // Idempotent add -> no extra PUT
+  const putsBefore = calls.filter((c) => c.method === 'PUT').length;
+  await backend.add(aliceWif);
+  assert.equal(calls.filter((c) => c.method === 'PUT').length, putsBefore);
+
+  // Add Bob and verify members() excludes sentinel
+  await backend.add(bobWif);
+  assert.deepEqual(await backend.members(), [aliceWif, bobWif]);
+
+  // Remove Alice and Bob -> sentinel stays intact so deniedPrincipals is NEVER empty
+  await backend.remove(aliceWif);
+  await backend.remove(bobWif);
+  assert.deepEqual(storedPolicy.rules[0].denyRule.deniedPrincipals, [sentinel]);
+  assert.deepEqual(await backend.members(), []);
+
+  // Even if policy somehow had ONLY aliceWif (no sentinel), removing aliceWif inserts default sentinel
+  storedPolicy.rules[0].denyRule.deniedPrincipals = [aliceWif];
+  await backend.remove(aliceWif);
+  assert.deepEqual(storedPolicy.rules[0].denyRule.deniedPrincipals, [sentinel]);
+
+  // Approaching IAM deny principal limit logs a WARNING
+  const crowded = [sentinel];
+  for (let i = 0; i < DENY_POLICY_PRINCIPAL_WARN_THRESHOLD - 1; i += 1) {
+    crowded.push(`principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/user${i}@agency.gov`);
+  }
+  storedPolicy.rules[0].denyRule.deniedPrincipals = crowded;
+  const origWrite = process.stdout.write;
+  const logged = [];
+  process.stdout.write = (chunk) => { logged.push(String(chunk)); return true; };
+  try {
+    await backend.add(bobWif);
+  } finally {
+    process.stdout.write = origWrite;
+  }
+  assert.ok(
+    logged.some((line) => line.includes('deny_policy_principal_limit_approaching')),
+    'should log WARNING when deniedPrincipals reaches limit threshold'
+  );
+});
+
+test('auto mixed-fleet mode routes Google users to Cloud Identity group and WIF users to IAM v2 deny policy across cap, sweep, and reset', async () => {
+  const { cfg: autoCfg, errors } = loadConfig({
+    ...env,
+    VELOCITY_CAP_USD: '0',
+    ENFORCEMENT_BACKEND: 'auto',
+    DENY_POLICY_ID: 'agy-spend-cap-deny',
+    WIF_POOL_ID: 'state-entra',
+  });
+  assert.equal(errors.length, 0);
+
+  const f = fakes();
+  const deniedPrincipals = new Set();
+  const fakeDenyPolicy = {
+    async add(p) { deniedPrincipals.add(p); },
+    async remove(p) { deniedPrincipals.delete(p); },
+    async members() { return [...deniedPrincipals]; },
+  };
+
+  let t = T0;
+  const app = makeApp(autoCfg, f.store, f.group, () => t, undefined, fakeDenyPolicy);
+  const wifUser = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/erin@agency.gov';
+  const staleWif = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/stale@agency.gov';
+
+  // Cap one Google user and one WIF user
+  assert.equal((await app.handleEntry(entry(12, { labels: { user_id: 'user:alice@example.edu' } }))).action, 'cap');
+  assert.equal((await app.handleEntry(entry(12, { labels: { user_id: wifUser } }))).action, 'cap');
+
+  assert.deepEqual([...f.members], ['alice@example.edu'], 'Google user routed to Cloud Identity group');
+  assert.deepEqual([...deniedPrincipals], [wifUser], 'WIF user routed to IAM v2 deny policy');
+
+  // Override raises WIF user's cap -> sweep releases WIF user from deny policy only
+  f.docs.set('overrides/erin@agency.gov', { monthlyCapUsd: 50 });
+  const sw = await app.sweep();
+  assert.equal(sw.released, 1);
+  assert.equal(deniedPrincipals.size, 0);
+  assert.deepEqual([...f.members], ['alice@example.edu']);
+
+  // Seed a stale WIF principal in deny policy and a stale Google user in group -> reset cleans both
+  deniedPrincipals.add(staleWif);
+  f.members.add('stale-google@example.edu');
+  const rMid = await app.reset();
+  assert.equal(rMid.removed, 2);
+  assert.deepEqual([...f.members], ['alice@example.edu']);
+  assert.equal(deniedPrincipals.size, 0);
+
+  // Next month rollover closes Alice's prior month doc and removes Alice from group
+  t = Date.parse('2027-01-01T00:05:00Z');
+  const rNext = await app.reset();
+  assert.equal(rNext.closed, 1);
+  assert.equal(rNext.removed, 1);
+  assert.equal(f.members.size, 0);
 });

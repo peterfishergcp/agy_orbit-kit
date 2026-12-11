@@ -176,7 +176,7 @@ function createHubDomHarness(usagePayload) {
 
   const rootEl = new FakeNode('html');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  rootEl.setAttribute('data-version', verMatch ? verMatch[1] : '1.4.0');
+  rootEl.setAttribute('data-version', verMatch ? verMatch[1] : '1.4.1');
   const body = new FakeNode('body');
   rootEl.appendChild(body);
   const byId = new Map();
@@ -219,7 +219,19 @@ function createHubDomHarness(usagePayload) {
             bulletin: { feed: { items: [] }, source: 'bundled' },
             actionItems: [], openCount: 0, initiatives: [], contacts: [], skillCount: 57, skillsList: [], checklist: { completed: [], dismissed: false },
           };
-      return { then(cb) { return Promise.resolve(cb({ status: 200, json: () => ({ then(c2) { return Promise.resolve(c2(payload)); } }) })); } };
+      return {
+        then(cb) {
+          return Promise.resolve(
+            cb({
+              ok: true,
+              status: 200,
+              statusText: 'OK',
+              text: () => Promise.resolve(JSON.stringify(payload)),
+              json: () => ({ then(c2) { return Promise.resolve(c2(payload)); } }),
+            })
+          );
+        },
+      };
     },
   };
   const ctx = vm.createContext(sandbox);
