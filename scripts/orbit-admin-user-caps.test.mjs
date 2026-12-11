@@ -141,7 +141,7 @@ async function mountOrbitAdminTokenomics(dashboardPayload) {
 
   const rootEl = new FakeNode('html');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  const suiteVersion = verMatch ? verMatch[1] : '1.4.0';
+  const suiteVersion = verMatch ? verMatch[1] : '1.4.1';
   rootEl.setAttribute('data-version', suiteVersion);
   const body = new FakeNode('body');
   rootEl.appendChild(body);
@@ -227,7 +227,13 @@ async function mountOrbitAdminTokenomics(dashboardPayload) {
           snapshot: null,
         };
       }
-      return Promise.resolve({ status: 200, json: () => Promise.resolve(payload) });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: () => Promise.resolve(JSON.stringify(payload)),
+        json: () => Promise.resolve(payload),
+      });
     },
   };
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Orbit Admin — Deterministic Zero-Clipping Adoption, IAM & Model Dashboard Renderer (v1.4.0)
+ * Orbit Admin — Deterministic Zero-Clipping Adoption, IAM & Model Dashboard Renderer (v1.4.1)
  * Zero npm dependencies, zero unsafe DOM sinks, works offline & opens directly in Chrome/Edge or Antigravity Side Pane.
  * Provenance: Peter Fisher (github.com/peterfishergcp/agy_orbit-kit) | PF-ORBIT-ADMIN
  */
@@ -393,7 +393,7 @@ const html = `<!doctype html>
 
       root.appendChild(el('footer', { className: 'footer' }, [
         el('span', { text: 'Created by Peter Fisher · github.com/peterfishergcp/agy_orbit-kit' }),
-        el('span', { text: 'PF-ORBIT-ADMIN · v1.4.0' })
+        el('span', { text: 'PF-ORBIT-ADMIN · v1.4.1' })
       ]));
     }
 

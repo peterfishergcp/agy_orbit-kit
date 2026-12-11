@@ -164,6 +164,12 @@
     return Boolean(state && state.hubConfig && state.hubConfig.canCallProgrammatic);
   }
 
+  function formatBridgeError(route, err) {
+    const detail = err && err.message ? String(err.message).trim() : '';
+    const base = detail ? route + ' failed: ' + detail : 'Unable to reach ' + route + '.';
+    return base + ' Click Refresh or reload the Orbit Admin panel if the sidecar recently restarted.';
+  }
+
   async function refreshHubOverview(silent) {
     if (!isHubProgrammaticReady()) {
       hubOverview = null;
@@ -180,8 +186,8 @@
       if (hubOverview.connected && hubOverview.me && Array.isArray(hubOverview.me.allowedProjects)) {
         syncProjectDropdown();
       }
-    } catch {
-      hubOverview = { ok: false, connected: false, error: 'Failed to reach local Orbit Admin Hub bridge.' };
+    } catch (err) {
+      hubOverview = { ok: false, connected: false, error: formatBridgeError('/api/hub/overview', err) };
     } finally {
       hubLoading = false;
       render();
@@ -209,8 +215,8 @@
           key: reqKey,
         };
       }
-    } catch {
-      telemetryState = { loading: false, error: 'Unable to reach /api/hub/telemetry.', data: null, key: reqKey };
+    } catch (err) {
+      telemetryState = { loading: false, error: formatBridgeError('/api/hub/telemetry', err), data: null, key: reqKey };
     }
     render();
   }
@@ -236,8 +242,8 @@
           key: reqKey,
         };
       }
-    } catch {
-      projectDashState = { loading: false, error: 'Unable to reach /api/project/dashboards.', data: null, key: reqKey };
+    } catch (err) {
+      projectDashState = { loading: false, error: formatBridgeError('/api/project/dashboards', err), data: null, key: reqKey };
     }
     render();
   }
@@ -273,8 +279,8 @@
           key: reqKey,
         };
       }
-    } catch {
-      sandboxFleetState = { loading: false, error: 'Unable to reach /api/sandboxes/fleet.', data: null, key: reqKey };
+    } catch (err) {
+      sandboxFleetState = { loading: false, error: formatBridgeError('/api/sandboxes/fleet', err), data: null, key: reqKey };
     }
     render();
   }
@@ -306,9 +312,10 @@
         sandboxFleetState.error = errMsg;
         UI.showToast(errMsg);
       }
-    } catch {
-      sandboxFleetState.error = 'Unable to reach /api/sandboxes/control.';
-      UI.showToast('Unable to reach /api/sandboxes/control.');
+    } catch (err) {
+      const errMsg = formatBridgeError('/api/sandboxes/control', err);
+      sandboxFleetState.error = errMsg;
+      UI.showToast(errMsg);
     } finally {
       sandboxActionBusy = false;
       render();
@@ -369,7 +376,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.4.0');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.4.1');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -3139,7 +3146,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.4.0') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.4.1') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -3238,7 +3245,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.4.0' }),
+                    el('td', { text: s.version || '1.4.1' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3450,7 +3457,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.4.0';
+    const localSuiteVer = (state && state.suiteVersion) || '1.4.1';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3464,7 +3471,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.4.0') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.4.1') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,

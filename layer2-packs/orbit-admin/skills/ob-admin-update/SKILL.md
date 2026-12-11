@@ -1,6 +1,6 @@
 ---
 name: ob-admin-update
-description: Incrementally checks and updates installed Orbit Kit for Antigravity Admin Pack (Orbit Admin) skills and sidecar UI in under 1 second from pinned release tag orbit-v1.4.0 via path-confined SHA-256 diffing over HTTPS 443 (zero git required) while preserving local admin_audit_log.md, agency-config.json, snapshots, toggles, and personal skills. Trigger on /ob-admin-update, "update admin plugin", "sync Orbit Admin", or "check for admin playbook updates". Don't use for modifying end-user Orbit Kit for Antigravity plugins (use /ob-update).
+description: Incrementally checks and updates installed Orbit Kit for Antigravity Admin Pack (Orbit Admin) skills and sidecar UI in under 1 second from pinned release tag orbit-v1.4.1 via path-confined SHA-256 diffing over HTTPS 443 (zero git required) while preserving local admin_audit_log.md, agency-config.json, snapshots, toggles, and personal skills. Trigger on /ob-admin-update, "update admin plugin", "sync Orbit Admin", or "check for admin playbook updates". Don't use for modifying end-user Orbit Kit for Antigravity plugins (use /ob-update).
 ---
 
 # Incremental Admin Suite Updater (`/ob-admin-update`)
@@ -10,13 +10,13 @@ description: Incrementally checks and updates installed Orbit Kit for Antigravit
 ## How to Run
 Execute the hardened, path-confined incremental SHA-256 updater scoped strictly to `orbit-admin` (reads `packs.upstreamRepo`, `packs.releaseTag`, and optional `packs.releaseBaseUrl` from `agency-config.json`, verifies `catalog-manifest.json` SHA-256 digests fail-closed, prunes retired managed files safely, and preserves `~/.gemini/antigravity/plugin_data/orbit-kit/admin/`):
 
-- **macOS / Linux / Cloud Shell (pinned release tag `orbit-v1.4.0`):**
+- **macOS / Linux / Cloud Shell (pinned release tag `orbit-v1.4.1`):**
   ```bash
-  node ~/.gemini/config/plugins/orbit-admin/skills/ob-admin-update/scripts/incremental-sync.mjs --plugins orbit-admin --ref orbit-v1.4.0
+  node ~/.gemini/config/plugins/orbit-admin/skills/ob-admin-update/scripts/incremental-sync.mjs --plugins orbit-admin --ref orbit-v1.4.1
   ```
 - **Windows PowerShell:**
   ```powershell
-  node "$env:USERPROFILE\.gemini\config\plugins\orbit-admin\skills\ob-admin-update\scripts\incremental-sync.mjs" --plugins orbit-admin --ref orbit-v1.4.0
+  node "$env:USERPROFILE\.gemini\config\plugins\orbit-admin\skills\ob-admin-update\scripts\incremental-sync.mjs" --plugins orbit-admin --ref orbit-v1.4.1
   ```
 - **Override upstream repo explicitly (if `packs.upstreamRepo` is not yet set in `agency-config.json`):** append `--repo <ORG/REPO>` (or `--release-base-url https://mirror.agency.gov/orbit`).
 - **Dry-run preview (no files modified):** append `--dry-run`.

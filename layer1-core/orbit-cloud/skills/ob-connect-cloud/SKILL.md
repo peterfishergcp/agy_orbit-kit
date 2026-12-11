@@ -41,7 +41,22 @@ Offer the command immediately:
 gcloud auth login --update-adc
 ```
 
-- **Option A (fastest):** Ask them to click **Accept** to run `gcloud auth login --update-adc` directly.
+### Workforce Identity Federation (WIF / Entra ID / Okta) Sign-In
+If your agency signs in to Google Cloud through **Workforce Identity Federation** (for example Microsoft Entra ID or Okta instead of Google Workspace / Cloud Identity accounts), generate a login configuration file once with the pool and provider IDs from agency IT, then sign in for both CLI and ADC:
+
+```bash
+gcloud iam workforce-pools create-login-config \
+  locations/global/workforcePools/YOUR_WIF_POOL_ID/providers/YOUR_PROVIDER_ID \
+  --activate \
+  --output-file=login-config.json
+
+gcloud auth login --login-config=login-config.json
+gcloud auth application-default login --login-config=login-config.json
+```
+
+*(Store `login-config.json` in a private user directory outside any shared Git repository. `--activate` sets `auth/login_config_file` so future `gcloud auth login` runs automatically use your workforce pool.)*
+
+- **Option A (fastest):** Ask them to click **Accept** to run `gcloud auth login --update-adc` directly (or the WIF commands above if using Entra ID / Okta).
 - **Option B (open a terminal manually - e.g. if Sandbox mode blocks the browser popup or localhost callback):** Show **only** the shortcuts for the user's OS (never tell users to open `Terminal -> New Terminal`):
   1. **Inside Antigravity (right Side Panel):**
      - Click the **right-sidebar icon** in the top-right corner of the Antigravity window (or press `Cmd + Option + B` on Mac / `Ctrl + Alt + B` on Windows/Linux).

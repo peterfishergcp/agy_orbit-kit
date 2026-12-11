@@ -1,12 +1,15 @@
 // Antigravity per-user spend cap service (server-side cap, no client install).
 //
 // Flow: Cloud Logging sink -> Pub/Sub push -> this service -> Firestore counters
-//       -> Cloud Identity group membership -> IAM deny policy on the project.
+//       -> enforcement backend:
+//            - cloud_identity_group (default): Cloud Identity security group -> IAM deny policy
+//            - iam_deny_policy (WIF-native): project IAM v2 Deny policy updated directly via etag
+//            - auto (mixed fleet): Cloud Identity group for Google users + IAM v2 Deny policy for WIF users
 //
 // Privacy: the service reads only labels.user_id and jsonPayload.metadata.* from
-// each log entry. It stores the user's email and usage totals; it never stores
-// or logs prompts, code or responses, even when "Prompt and response logging" is
-// on and the entry carries them.
+// each log entry. It stores the user's email or WIF subject identifier and usage
+// totals; it never stores or logs prompts, code or responses, even when
+// "Prompt and response logging" is on and the entry carries them.
 //
 // Zero npm dependencies: Node 20+ built-ins and Google REST APIs only.
 
@@ -15,8 +18,18 @@ import { pathToFileURL } from 'node:url';
 
 const STATES = { OK: 'ok', CAPPED: 'capped', COOLDOWN: 'cooldown', CLOSED: 'closed' };
 const EMAIL_RE = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}$/;
+const DENY_POLICY_ID_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const WIF_POOL_ID_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
+const WIF_PRINCIPAL_RE =
+  /^principal:\/\/iam\.googleapis\.com\/locations\/global\/workforcePools\/([a-z0-9][a-z0-9-]{1,62})\/subject\/([^\s/\\?#]{1,127})$/;
+const GOOG_PRINCIPAL_RE = /^principal:\/\/goog\/subject\/([^\s/\\?#]{1,255})$/i;
+const VALID_BACKENDS = new Set(['cloud_identity_group', 'iam_deny_policy', 'auto']);
+const TARGET_DENIED_PERMISSION = 'businessaicode.googleapis.com/locations.generateContent';
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const WEBHOOK_TIMEOUT_MS = 4000;
+
+export const DENY_POLICY_SENTINEL_SUBJECT = '__agy-spend-cap-sentinel__';
+export const DENY_POLICY_PRINCIPAL_WARN_THRESHOLD = 400;
 
 function isDisallowedWebhookHost(hostname) {
   const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -73,25 +86,122 @@ export function validateWebhookUrl(raw) {
   return { ok: true, url: parsed.toString() };
 }
 
+function safeWifDocKey(poolId, subject) {
+  const safeSubj = String(subject)
+    .toLowerCase()
+    .replace(/[^a-z0-9.@_+-]/g, (ch) => `~${ch.charCodeAt(0).toString(16).padStart(2, '0')}`)
+    .replace(/\.{2,}/g, (m) => m.split('').map(() => '~2e').join(''));
+  return `wif_${String(poolId).toLowerCase()}_${safeSubj}`;
+}
+
+// Parses both standard Google/Cloud Identity users (`user:alice@agency.gov`,
+// `alice@agency.gov`, `principal://goog/subject/alice@agency.gov`) and Workforce
+// Identity Federation principals (`principal://iam.googleapis.com/locations/global/workforcePools/<pool>/subject/<subject>`).
+// Returns null for malformed, unattributed, or unsafe values.
+export function parseUserPrincipal(rawUser) {
+  if (typeof rawUser !== 'string') return null;
+  const trimmed = rawUser.trim();
+  if (!trimmed || /[\x00-\x1f\x7f\s]/.test(trimmed)) return null;
+
+  const wifMatch = trimmed.match(WIF_PRINCIPAL_RE);
+  if (wifMatch) {
+    const poolId = wifMatch[1];
+    const subject = wifMatch[2];
+    if (!subject || subject === '.' || subject.includes('..')) return null;
+    const lowerSubj = subject.toLowerCase();
+    const email = EMAIL_RE.test(lowerSubj) ? lowerSubj : '';
+    const display = email || subject;
+    return {
+      kind: 'wif',
+      principal: `principal://iam.googleapis.com/locations/global/workforcePools/${poolId}/subject/${subject}`,
+      poolId,
+      subject,
+      email,
+      display,
+      docKey: safeWifDocKey(poolId, subject),
+    };
+  }
+
+  const googPrincipalMatch = trimmed.match(GOOG_PRINCIPAL_RE);
+  if (googPrincipalMatch) {
+    const email = googPrincipalMatch[1].toLowerCase();
+    if (!EMAIL_RE.test(email)) return null;
+    return {
+      kind: 'google',
+      principal: `principal://goog/subject/${email}`,
+      poolId: null,
+      subject: email,
+      email,
+      display: email,
+      docKey: email,
+    };
+  }
+
+  if (trimmed.toLowerCase().startsWith('principal://') || trimmed.toLowerCase().startsWith('principalset://')) {
+    return null;
+  }
+
+  const email = trimmed.replace(/^[a-zA-Z]+:/, '').toLowerCase();
+  if (!EMAIL_RE.test(email)) return null;
+  return {
+    kind: 'google',
+    principal: `principal://goog/subject/${email}`,
+    poolId: null,
+    subject: email,
+    email,
+    display: email,
+    docKey: email,
+  };
+}
+
+function stripIapIssuerForPrincipal(raw) {
+  return String(raw || '').trim().replace(/^[a-z0-9.-]+:(?=principal:\/\/)/i, '');
+}
+
 export function extractIapUserEmail(headers = {}) {
   const raw = headers['x-goog-authenticated-user-email'];
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes(',') || /[\r\n\s]/.test(trimmed)) return null;
-  // Standard Google Cloud IAP prefix: "accounts.google.com:user@domain"
+  if (!trimmed || trimmed.includes(',') || /[\x00-\x1f\x7f\s]/.test(trimmed)) return null;
+
+  const maybePrincipal = stripIapIssuerForPrincipal(trimmed);
+  if (maybePrincipal.toLowerCase().startsWith('principal://')) {
+    const parsed = parseUserPrincipal(maybePrincipal);
+    if (!parsed) return null;
+    return parsed.kind === 'wif' ? parsed.principal : parsed.email;
+  }
+
+  // Standard Google Cloud IAP prefix: "accounts.google.com:user@domain" or "sts.google.com:user@domain"
   const email = trimmed.replace(/^[a-z0-9.-]+:/i, '').toLowerCase();
   if (!EMAIL_RE.test(email)) return null;
   return email;
+}
+
+function extractOptionalIapWifId(headers = {}) {
+  const raw = headers['x-goog-authenticated-user-id'];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes(',') || /[\x00-\x1f\x7f\s]/.test(trimmed)) return null;
+  const candidate = stripIapIssuerForPrincipal(trimmed);
+  if (!candidate.toLowerCase().startsWith('principal://')) return null;
+  const parsed = parseUserPrincipal(candidate);
+  return parsed && parsed.kind === 'wif' ? parsed : null;
 }
 
 export function loadConfig(env = process.env) {
   const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
   const webhookCheck = validateWebhookUrl(env.ALERT_WEBHOOK_URL || '');
   const itContactEmail = String(env.IT_CONTACT_EMAIL || '').trim().toLowerCase();
+  const enforcementBackend = String(env.ENFORCEMENT_BACKEND || 'cloud_identity_group').trim().toLowerCase();
+  const denyPolicyId = String(env.DENY_POLICY_ID || 'agy-spend-cap-deny').trim();
+  const wifPoolId = String(env.WIF_POOL_ID || '').trim().toLowerCase();
   const cfg = {
     projectId: env.PROJECT_ID || env.GOOGLE_CLOUD_PROJECT || '',
     database: env.FIRESTORE_DB || 'agy-spend-caps',
-    groupEmail: (env.CAP_GROUP_EMAIL || '').toLowerCase(),
+    groupEmail: (env.CAP_GROUP_EMAIL || '').trim().toLowerCase(),
+    enforcementBackend,
+    denyPolicyId,
+    wifPoolId,
     monthlyCapUsd: num(env.MONTHLY_CAP_USD, NaN),
     velocityCapUsd: num(env.VELOCITY_CAP_USD, 0),
     velocityWindowMin: num(env.VELOCITY_WINDOW_MIN, 5),
@@ -105,7 +215,21 @@ export function loadConfig(env = process.env) {
   };
   const errors = [];
   if (!cfg.projectId) errors.push('PROJECT_ID is required');
-  if (!EMAIL_RE.test(cfg.groupEmail)) errors.push('CAP_GROUP_EMAIL must be a group email');
+  if (!VALID_BACKENDS.has(cfg.enforcementBackend)) {
+    errors.push('ENFORCEMENT_BACKEND must be cloud_identity_group, iam_deny_policy, or auto');
+  }
+  const needsGroup = cfg.enforcementBackend === 'cloud_identity_group' || cfg.enforcementBackend === 'auto';
+  if (needsGroup && !EMAIL_RE.test(cfg.groupEmail)) {
+    errors.push('CAP_GROUP_EMAIL must be a group email');
+  } else if (cfg.groupEmail && !EMAIL_RE.test(cfg.groupEmail)) {
+    errors.push('CAP_GROUP_EMAIL must be a group email');
+  }
+  if (!DENY_POLICY_ID_RE.test(cfg.denyPolicyId)) {
+    errors.push('DENY_POLICY_ID must be a valid IAM deny policy ID');
+  }
+  if (cfg.wifPoolId && !WIF_POOL_ID_RE.test(cfg.wifPoolId)) {
+    errors.push('WIF_POOL_ID must be a valid workforce pool ID');
+  }
   if (!(cfg.monthlyCapUsd > 0)) errors.push('MONTHLY_CAP_USD must be a positive number');
   for (const k of ['velocityCapUsd', 'velocityWindowMin', 'cooldownMin']) {
     if (!(cfg[k] >= 0)) errors.push(`${k} must be zero or a positive number`);
@@ -131,9 +255,8 @@ export function parseLogEntry(entry, cfg) {
   if (entry.logName !== expected) return { skip: 'other_log' };
   const insertId = typeof entry.insertId === 'string' ? entry.insertId : '';
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(insertId)) return { skip: 'bad_insert_id' };
-  const rawUser = String(entry.labels?.user_id || '');
-  const email = rawUser.replace(/^[a-zA-Z]+:/, '').toLowerCase();
-  if (!EMAIL_RE.test(email)) return { skip: 'unattributed_user' };
+  const principalInfo = parseUserPrincipal(entry.labels?.user_id);
+  if (!principalInfo) return { skip: 'unattributed_user' };
   const meta = entry.jsonPayload?.metadata || {};
   const wtu = toNum(meta.quotaUnitsConsumedWtu);
   const estimated = toNum(meta.estimatedPaygCostUsd);
@@ -155,7 +278,11 @@ export function parseLogEntry(entry, cfg) {
   const ts = Date.parse(entry.timestamp || '') || Date.now();
   return {
     insertId,
-    email,
+    email: principalInfo.display,
+    docKey: principalInfo.docKey,
+    principal: principalInfo.principal,
+    principalKind: principalInfo.kind,
+    poolId: principalInfo.poolId,
     usd,
     priced,
     wtu: Math.round(wtu ?? 0),
@@ -281,7 +408,8 @@ function makeStore(cfg) {
   return {
     // Adds one call to the user's month. Returns null when the entry was already counted.
     async addUsage(u, nowMinute) {
-      const usageName = `${root}/usage/${u.month}_${u.email}`;
+      const docKey = u.docKey || u.email;
+      const usageName = `${root}/usage/${u.month}_${docKey}`;
       const transforms = [
         { fieldPath: 'usd', increment: { doubleValue: u.usd } },
         { fieldPath: 'wtu', increment: { integerValue: String(u.wtu) } },
@@ -291,6 +419,13 @@ function makeStore(cfg) {
         { fieldPath: `vb.m${nowMinute}`, increment: { doubleValue: u.usd } },
         { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
       ];
+      const baseFields = {
+        user: fsVal(u.email),
+        month: fsVal(u.month),
+        docKey: fsVal(docKey),
+        principal: fsVal(u.principal || `principal://goog/subject/${u.email}`),
+        principalKind: fsVal(u.principalKind || 'google'),
+      };
       const res = await api('POST', `${base}:commit`, {
         writes: [
           {
@@ -298,8 +433,8 @@ function makeStore(cfg) {
             currentDocument: { exists: false },
           },
           {
-            update: { name: usageName, fields: { user: fsVal(u.email), month: fsVal(u.month) } },
-            updateMask: { fieldPaths: ['user', 'month'] },
+            update: { name: usageName, fields: baseFields },
+            updateMask: { fieldPaths: ['user', 'month', 'docKey', 'principal', 'principalKind'] },
             updateTransforms: transforms,
           },
         ],
@@ -397,6 +532,125 @@ function makeGroup(cfg) {
   };
 }
 
+function defaultSentinelPrincipal(cfg) {
+  if (cfg.groupEmail) return `principalSet://goog/group/${cfg.groupEmail}`;
+  if (cfg.wifPoolId) {
+    return `principal://iam.googleapis.com/locations/global/workforcePools/${cfg.wifPoolId}/subject/${DENY_POLICY_SENTINEL_SUBJECT}`;
+  }
+  return `principal://goog/subject/${DENY_POLICY_SENTINEL_SUBJECT}@invalid.local`;
+}
+
+function isSentinelPrincipal(principal) {
+  const s = String(principal || '').trim();
+  if (!s) return true;
+  if (s.startsWith('principalSet://')) return true;
+  if (s.endsWith(`/subject/${DENY_POLICY_SENTINEL_SUBJECT}`)) return true;
+  if (s.toLowerCase() === `principal://goog/subject/${DENY_POLICY_SENTINEL_SUBJECT}@invalid.local`) return true;
+  return false;
+}
+
+// WIF-native IAM v2 Deny Policy enforcement backend. Uses optimistic concurrency
+// (GET policy + etag -> mutate deniedPrincipals -> PUT with etag, retrying on 409/412)
+// and preserves a non-matching sentinel principal so deniedPrincipals is never empty.
+export function makeDenyPolicyBackend(cfg, apiImpl = api) {
+  const policyId = cfg.denyPolicyId || 'agy-spend-cap-deny';
+  const policyUrl =
+    `https://iam.googleapis.com/v2/policies/cloudresourcemanager.googleapis.com%2Fprojects%2F${encodeURIComponent(cfg.projectId)}` +
+    `/denypolicies/${encodeURIComponent(policyId)}`;
+  const MAX_CONFLICT_RETRIES = 3;
+
+  function locateTargetRule(policy) {
+    const rules = Array.isArray(policy.rules) ? policy.rules.map((r) => ({ ...r, denyRule: r?.denyRule ? { ...r.denyRule } : undefined })) : [];
+    let idx = rules.findIndex(
+      (r) => Array.isArray(r?.denyRule?.deniedPermissions) && r.denyRule.deniedPermissions.includes(TARGET_DENIED_PERMISSION)
+    );
+    if (idx === -1) idx = rules.findIndex((r) => r && r.denyRule);
+    if (idx === -1) {
+      rules.push({
+        denyRule: {
+          deniedPrincipals: [defaultSentinelPrincipal(cfg)],
+          deniedPermissions: [TARGET_DENIED_PERMISSION],
+        },
+      });
+      idx = 0;
+    }
+    const existing = Array.isArray(rules[idx].denyRule.deniedPrincipals) ? [...rules[idx].denyRule.deniedPrincipals] : [];
+    return { rules, idx, existing };
+  }
+
+  async function mutatePrincipals(transform) {
+    for (let attempt = 1; attempt <= MAX_CONFLICT_RETRIES; attempt += 1) {
+      const getRes = await apiImpl('GET', policyUrl);
+      if (!getRes.ok || !getRes.json) {
+        throw new Error(`deny policy get HTTP ${getRes.status}`);
+      }
+      const policy = getRes.json;
+      if (!policy.etag) {
+        throw new Error('deny policy response missing etag');
+      }
+      const { rules, idx, existing } = locateTargetRule(policy);
+      const { changed, nextPrincipals } = transform(existing);
+      if (!changed) return;
+
+      const deduped = Array.from(new Set(nextPrincipals.filter(Boolean)));
+      if (deduped.length === 0) {
+        deduped.push(defaultSentinelPrincipal(cfg));
+      }
+      if (deduped.length >= DENY_POLICY_PRINCIPAL_WARN_THRESHOLD) {
+        log('WARNING', 'deny_policy_principal_limit_approaching', {
+          denyPolicyId: policyId,
+          principalCount: deduped.length,
+          warnThreshold: DENY_POLICY_PRINCIPAL_WARN_THRESHOLD,
+        });
+      }
+      rules[idx].denyRule.deniedPrincipals = deduped;
+      const updatedPolicy = {
+        ...policy,
+        etag: policy.etag,
+        rules,
+      };
+      const putRes = await apiImpl('PUT', policyUrl, updatedPolicy);
+      if (putRes.ok) return;
+      if ((putRes.status === 409 || putRes.status === 412) && attempt < MAX_CONFLICT_RETRIES) {
+        continue;
+      }
+      throw new Error(`deny policy update HTTP ${putRes.status}`);
+    }
+  }
+
+  return {
+    policyUrl,
+    async add(principal) {
+      const p = String(principal || '').trim();
+      if (!p.startsWith('principal://') || isSentinelPrincipal(p)) {
+        throw new Error('deny policy add requires a non-sentinel canonical principal:// URI');
+      }
+      await mutatePrincipals((existing) => {
+        if (existing.includes(p)) return { changed: false, nextPrincipals: existing };
+        return { changed: true, nextPrincipals: [...existing, p] };
+      });
+    },
+    async remove(principal) {
+      const p = String(principal || '').trim();
+      if (!p || isSentinelPrincipal(p)) return;
+      await mutatePrincipals((existing) => {
+        if (!existing.includes(p)) return { changed: false, nextPrincipals: existing };
+        const remaining = existing.filter((x) => x !== p);
+        if (remaining.length === 0) remaining.push(defaultSentinelPrincipal(cfg));
+        return { changed: true, nextPrincipals: remaining };
+      });
+    },
+    async members() {
+      const getRes = await apiImpl('GET', policyUrl);
+      if (!getRes.ok || !getRes.json) {
+        throw new Error(`deny policy get HTTP ${getRes.status}`);
+      }
+      const { existing } = locateTargetRule(getRes.json);
+      return existing.filter((p) => p.startsWith('principal://') && !isSentinelPrincipal(p));
+    },
+  };
+}
+
 // ---- Core operations ----
 
 export function makeApp(
@@ -405,8 +659,62 @@ export function makeApp(
   group = makeGroup(cfg),
   now = () => Date.now(),
   notifyAlert = (alert) => sendAlertWebhook(cfg, alert),
+  denyPolicy = makeDenyPolicyBackend(cfg),
 ) {
   const currentMonth = () => new Date(now()).toISOString().slice(0, 7);
+
+  function resolveDocPrincipal(d) {
+    if (!d || typeof d !== 'object') return null;
+    if (d.principal) {
+      const parsed = parseUserPrincipal(String(d.principal));
+      if (parsed) return parsed;
+    }
+    return parseUserPrincipal(String(d.user || ''));
+  }
+
+  function resolveBackendAction(principalInfo) {
+    const backend = cfg.enforcementBackend || 'cloud_identity_group';
+    if (backend === 'iam_deny_policy') {
+      return { kind: 'deny_policy', target: principalInfo.principal };
+    }
+    if (backend === 'auto') {
+      if (principalInfo.kind === 'wif') {
+        return { kind: 'deny_policy', target: principalInfo.principal };
+      }
+      return { kind: 'group', target: principalInfo.email };
+    }
+    if (principalInfo.kind === 'google') {
+      return { kind: 'group', target: principalInfo.email };
+    }
+    return null;
+  }
+
+  async function enforceAdd(principalInfo) {
+    const route = resolveBackendAction(principalInfo);
+    if (!route) {
+      log('WARNING', 'wif_principal_requires_deny_policy_backend', {
+        user: principalInfo.display,
+        enforcementBackend: cfg.enforcementBackend || 'cloud_identity_group',
+      });
+      return false;
+    }
+    if (route.kind === 'deny_policy') {
+      await denyPolicy.add(route.target);
+    } else {
+      await group.add(route.target);
+    }
+    return true;
+  }
+
+  async function enforceRemove(principalInfo) {
+    const route = resolveBackendAction(principalInfo);
+    if (!route) return;
+    if (route.kind === 'deny_policy') {
+      await denyPolicy.remove(route.target);
+    } else {
+      await group.remove(route.target);
+    }
+  }
 
   async function safeNotify(alert) {
     if (!cfg.alertWebhookUrl) return;
@@ -421,15 +729,26 @@ export function makeApp(
     }
   }
 
-  async function limits(email) {
-    const o = (await store.get('overrides', email)) || {};
+  async function limits(principalInfo) {
+    const p = typeof principalInfo === 'string' ? parseUserPrincipal(principalInfo) : principalInfo;
+    if (!p) return { capUsd: cfg.monthlyCapUsd, exempt: false };
+    let o = await store.get('overrides', p.docKey);
+    if (!o && p.docKey !== p.display) {
+      o = await store.get('overrides', p.display);
+    }
+    o = o || {};
+    const isExempt =
+      cfg.exempt.has(p.display.toLowerCase()) ||
+      cfg.exempt.has(p.principal.toLowerCase()) ||
+      cfg.exempt.has(p.docKey.toLowerCase()) ||
+      o.exempt === true;
     return {
       capUsd: o.monthlyCapUsd > 0 ? o.monthlyCapUsd : cfg.monthlyCapUsd,
-      exempt: cfg.exempt.has(email) || o.exempt === true,
+      exempt: isExempt,
     };
   }
 
-  async function block(docId, email, state, extra, capUsd) {
+  async function block(docId, principalInfo, state, extra, capUsd) {
     await store.patch('usage', docId, {
       state,
       blockedAt: new Date(now()),
@@ -438,10 +757,10 @@ export function makeApp(
       ...extra,
     });
     const eventName = state === STATES.CAPPED ? 'user_capped' : 'user_cooldown';
-    log('NOTICE', eventName, { user: email, enforced: cfg.enforce });
+    log('NOTICE', eventName, { user: principalInfo.display, principalKind: principalInfo.kind, enforced: cfg.enforce });
     await safeNotify({
       event: eventName,
-      user: email,
+      user: principalInfo.display,
       percent: 100,
       monthlyCapUsd: capUsd,
       mode: cfg.enforce ? 'enforce' : 'monitor',
@@ -449,18 +768,20 @@ export function makeApp(
     });
     if (!cfg.enforce) return;
     try {
-      await group.add(email);
-      await store.patch('usage', docId, { groupSynced: true });
+      const synced = await enforceAdd(principalInfo);
+      if (synced) {
+        await store.patch('usage', docId, { groupSynced: true });
+      }
     } catch (err) {
       // Left as groupSynced=false; /sweep retries.
-      log('ERROR', 'group_add_failed', { user: email, error: String(err.message) });
+      log('ERROR', 'enforcement_add_failed', { user: principalInfo.display, principalKind: principalInfo.kind, error: String(err.message) });
     }
   }
 
-  async function release(docId, email, reason) {
-    if (cfg.enforce) await group.remove(email);
+  async function release(docId, principalInfo, reason) {
+    if (cfg.enforce) await enforceRemove(principalInfo);
     await store.patch('usage', docId, { state: STATES.OK, groupSynced: true, cooldownUntil: undefined, releasedAt: new Date(now()) });
-    log('NOTICE', 'user_released', { user: email, reason });
+    log('NOTICE', 'user_released', { user: principalInfo.display, principalKind: principalInfo.kind, reason });
   }
 
   async function handleEntry(entry) {
@@ -471,8 +792,9 @@ export function makeApp(
     if (total === null) return { counted: false, reason: 'duplicate' };
     if (u.month !== currentMonth()) return { counted: true };
 
-    const docId = `${u.month}_${u.email}`;
-    const [doc, lim] = await Promise.all([store.get('usage', docId), limits(u.email)]);
+    const principalInfo = parseUserPrincipal(u.principal) || parseUserPrincipal(u.email);
+    const docId = `${u.month}_${u.docKey}`;
+    const [doc, lim] = await Promise.all([store.get('usage', docId), limits(principalInfo)]);
     const buckets = doc?.vb || {};
     const cutoff = nowMinute - cfg.velocityWindowMin;
     let windowUsd = 0;
@@ -500,26 +822,59 @@ export function makeApp(
       });
     }
     if (decision.action === 'cap') {
-      await block(docId, u.email, STATES.CAPPED, { cooldownUntil: undefined }, lim.capUsd);
+      await block(docId, principalInfo, STATES.CAPPED, { cooldownUntil: undefined }, lim.capUsd);
     }
     if (decision.action === 'cooldown') {
-      await block(docId, u.email, STATES.COOLDOWN, { cooldownUntil: new Date(now() + cfg.cooldownMin * 60_000) }, lim.capUsd);
+      await block(docId, principalInfo, STATES.COOLDOWN, { cooldownUntil: new Date(now() + cfg.cooldownMin * 60_000) }, lim.capUsd);
     }
     return { counted: true, action: decision.action };
   }
 
   // Read-only single-user current UTC month status for optional GET /me endpoint.
-  async function getMe(email) {
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!EMAIL_RE.test(cleanEmail)) return null;
+  async function getMe(identity, headers = {}) {
+    const basePrincipal = parseUserPrincipal(identity);
+    if (!basePrincipal) return null;
     const month = currentMonth();
-    const docId = `${month}_${cleanEmail}`;
-    const [doc, lim] = await Promise.all([store.get('usage', docId), limits(cleanEmail)]);
+
+    let resolvedPrincipal = basePrincipal;
+    let doc = null;
+
+    if (basePrincipal.kind === 'google') {
+      const headerWif = extractOptionalIapWifId(headers);
+      const wifCandidate =
+        headerWif && (!headerWif.email || headerWif.email === basePrincipal.email)
+          ? headerWif
+          : cfg.wifPoolId
+            ? parseUserPrincipal(
+                `principal://iam.googleapis.com/locations/global/workforcePools/${cfg.wifPoolId}/subject/${basePrincipal.email}`
+              )
+            : null;
+      if (wifCandidate) {
+        const [wifDoc, googDoc] = await Promise.all([
+          store.get('usage', `${month}_${wifCandidate.docKey}`),
+          store.get('usage', `${month}_${basePrincipal.docKey}`),
+        ]);
+        if (wifDoc || (!googDoc && (headerWif || cfg.enforcementBackend === 'iam_deny_policy'))) {
+          resolvedPrincipal = wifCandidate;
+          doc = wifDoc;
+        } else {
+          doc = googDoc;
+        }
+      } else {
+        doc = await store.get('usage', `${month}_${basePrincipal.docKey}`);
+      }
+    } else {
+      doc = await store.get('usage', `${month}_${basePrincipal.docKey}`);
+    }
+
+    const lim = await limits(resolvedPrincipal);
     const usd = Number((Number(doc?.usd) || 0).toFixed(4));
     const capUsd = lim.capUsd;
     const percent = capUsd > 0 ? Number(((usd / capUsd) * 100).toFixed(1)) : 0;
     return {
-      user: cleanEmail,
+      user: resolvedPrincipal.display,
+      principal: resolvedPrincipal.principal,
+      principalKind: resolvedPrincipal.kind,
       month,
       usd,
       wtu: Math.round(Number(doc?.wtu) || 0),
@@ -542,6 +897,7 @@ export function makeApp(
     try {
       await store.patch('status', 'service', {
         mode: cfg.enforce ? 'enforce' : 'monitor',
+        enforcementBackend: cfg.enforcementBackend || 'cloud_identity_group',
         monthlyCapUsd: cfg.monthlyCapUsd,
         velocityCapUsd: cfg.velocityCapUsd,
         costBasis: cfg.costBasis,
@@ -552,14 +908,16 @@ export function makeApp(
     }
   }
 
-  // Lifts expired cooldowns and top-ups, retries failed group adds, closes old months.
+  // Lifts expired cooldowns and top-ups, retries failed enforcement adds, closes old months.
   async function sweep() {
     await heartbeat();
     const month = currentMonth();
     const result = { released: 0, retried: 0, closed: 0, errors: 0 };
     for (const d of await store.blockedDocs()) {
-      if (!EMAIL_RE.test(d.user || '') || !/^\d{4}-\d{2}$/.test(d.month || '')) continue;
-      const docId = `${d.month}_${d.user}`;
+      const principalInfo = resolveDocPrincipal(d);
+      if (!principalInfo || !/^\d{4}-\d{2}$/.test(d.month || '')) continue;
+      const docKey = d.docKey || principalInfo.docKey;
+      const docId = `${d.month}_${docKey}`;
       // One bad account (for example a deleted user) must not stop the rest.
       try {
         if (d.month !== month) {
@@ -567,44 +925,65 @@ export function makeApp(
           result.closed += 1;
           continue;
         }
-        const lim = await limits(d.user);
+        const lim = await limits(principalInfo);
         const underCap = lim.exempt || (d.usd || 0) < lim.capUsd;
         const cooldownOver = d.state === STATES.COOLDOWN && Date.parse(d.cooldownUntil || '') <= now();
         if (underCap && (d.state === STATES.CAPPED || cooldownOver)) {
-          await release(docId, d.user, d.state === STATES.CAPPED ? 'cap_raised' : 'cooldown_over');
+          await release(docId, principalInfo, d.state === STATES.CAPPED ? 'cap_raised' : 'cooldown_over');
           result.released += 1;
         } else if (!underCap && cooldownOver) {
           await store.patch('usage', docId, { state: STATES.CAPPED, cooldownUntil: undefined });
         } else if (cfg.enforce && d.groupSynced === false) {
-          await group.add(d.user);
-          await store.patch('usage', docId, { groupSynced: true });
-          result.retried += 1;
+          const synced = await enforceAdd(principalInfo);
+          if (synced) {
+            await store.patch('usage', docId, { groupSynced: true });
+            result.retried += 1;
+          }
         }
       } catch (err) {
         result.errors += 1;
-        log('ERROR', 'sweep_user_failed', { user: d.user, error: String(err.message) });
+        log('ERROR', 'sweep_user_failed', { user: principalInfo.display, error: String(err.message) });
       }
     }
     return result;
   }
 
-  // Monthly reset: anyone in the group without a block in the current month is let back in.
+  // Monthly reset: anyone enforced without a block in the current month is let back in.
   async function reset() {
     const swept = await sweep();
     const month = currentMonth();
     let removed = 0;
+    const backend = cfg.enforcementBackend || 'cloud_identity_group';
     if (cfg.enforce) {
-      for (const email of await group.members()) {
-        if (!EMAIL_RE.test(email)) continue;
-        try {
-          const d = await store.get('usage', `${month}_${email}`);
-          if (d?.state === STATES.CAPPED || d?.state === STATES.COOLDOWN) continue;
-          await group.remove(email);
-          log('NOTICE', 'user_released', { user: email, reason: 'monthly_reset' });
-          removed += 1;
-        } catch (err) {
-          swept.errors += 1;
-          log('ERROR', 'reset_user_failed', { user: email, error: String(err.message) });
+      if (backend === 'cloud_identity_group' || backend === 'auto') {
+        for (const email of await group.members()) {
+          if (!EMAIL_RE.test(email)) continue;
+          try {
+            const d = await store.get('usage', `${month}_${email}`);
+            if (d?.state === STATES.CAPPED || d?.state === STATES.COOLDOWN) continue;
+            await group.remove(email);
+            log('NOTICE', 'user_released', { user: email, reason: 'monthly_reset' });
+            removed += 1;
+          } catch (err) {
+            swept.errors += 1;
+            log('ERROR', 'reset_user_failed', { user: email, error: String(err.message) });
+          }
+        }
+      }
+      if (backend === 'iam_deny_policy' || backend === 'auto') {
+        for (const principal of await denyPolicy.members()) {
+          const p = parseUserPrincipal(principal);
+          if (!p) continue;
+          try {
+            const d = await store.get('usage', `${month}_${p.docKey}`);
+            if (d?.state === STATES.CAPPED || d?.state === STATES.COOLDOWN) continue;
+            await denyPolicy.remove(p.principal);
+            log('NOTICE', 'user_released', { user: p.display, principalKind: p.kind, reason: 'monthly_reset' });
+            removed += 1;
+          } catch (err) {
+            swept.errors += 1;
+            log('ERROR', 'reset_user_failed', { user: p.display, error: String(err.message) });
+          }
         }
       }
     }
@@ -651,9 +1030,9 @@ export function makeServer(app) {
       const path = (req.url || '').split('?')[0];
       if (req.method === 'GET' && path === '/healthz') return send(200, { ok: true });
       if (req.method === 'GET' && path === '/me') {
-        const email = extractIapUserEmail(req.headers);
-        if (!email) return send(401, { error: 'unauthorized' });
-        const status = await app.getMe(email);
+        const identity = extractIapUserEmail(req.headers);
+        if (!identity) return send(401, { error: 'unauthorized' });
+        const status = await app.getMe(identity, req.headers);
         if (!status) return send(401, { error: 'unauthorized' });
         return send(200, status);
       }
@@ -693,7 +1072,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
   const app = makeApp(cfg);
   makeServer(app).listen(port, host, () => {
-    log('INFO', 'started', { enforce: cfg.enforce, costBasis: cfg.costBasis, monthlyCapUsd: cfg.monthlyCapUsd });
+    log('INFO', 'started', {
+      enforce: cfg.enforce,
+      enforcementBackend: cfg.enforcementBackend,
+      costBasis: cfg.costBasis,
+      monthlyCapUsd: cfg.monthlyCapUsd,
+    });
     if (process.env.K_SERVICE) app.heartbeat();
   });
 }

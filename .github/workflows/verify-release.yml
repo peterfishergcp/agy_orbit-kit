@@ -63,6 +63,9 @@ jobs:
       - name: Run Orbit Hub Usage & Hygiene tests
         run: node --test scripts/orbit-hub-usage-hygiene.test.mjs
 
+      - name: Run sidecar auth & Shielded VM integrity unit tests
+        run: node --test scripts/orbit-sidecar-integrity.test.mjs
+
       - name: Run bundled spend-cap service unit tests
         run: node --test layer2-packs/orbit-admin/skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs
 

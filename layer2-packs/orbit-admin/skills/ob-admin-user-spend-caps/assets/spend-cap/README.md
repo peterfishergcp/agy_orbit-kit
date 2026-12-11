@@ -7,15 +7,18 @@ Use this when the project is billed through a reseller and Cloud Billing per-use
 1. Gemini Enterprise writes one usage log entry per Antigravity model call (user, tokens, WTU, estimated cost).
 2. A log sink sends those entries to Pub/Sub.
 3. A small Cloud Run service adds up each user's spend for the month in Firestore.
-4. At the cap, the service adds the user to one security group.
-5. One IAM deny policy blocks that group from Antigravity model calls. Gemini Enterprise web chat keeps working.
+4. At the cap, the service enforces the block using the configured `ENFORCEMENT_BACKEND`:
+   - `cloud_identity_group` *(default)*: adds the user to one Cloud Identity security group referenced by one IAM deny policy.
+   - `iam_deny_policy` *(Workforce Identity Federation / WIF-native)*: updates the project IAM v2 deny policy (`DENY_POLICY_ID`) directly via optimistic-concurrency `etag` to add/remove the user's canonical `principal://iam.googleapis.com/locations/global/workforcePools/<pool>/subject/<subject>` (no Cloud Identity group required).
+   - `auto` *(mixed fleet)*: uses the Cloud Identity security group for Google/Cloud Identity users and updates the IAM v2 deny policy directly for WIF principals.
+5. The IAM deny policy blocks capped principals from Antigravity model calls (`businessaicode.googleapis.com/locations.generateContent`). Gemini Enterprise web chat keeps working.
 6. On the 1st of the month the service lets everyone back in. A 5-minute job lifts cooldowns and applies cap increases.
 
 ## What to know before you deploy
 
-- **The block lands after the spend, not before it.** Expect a short overshoot: usage keeps flowing until the group change reaches IAM. In our test the block reached Antigravity about 35 seconds after the user crossed the line. After release, access returned in a little over a minute and flickered between allowed and denied on the way. Google documents that group changes can take longer than this.
+- **The block lands after the spend, not before it.** Expect a short overshoot: usage keeps flowing until the group or deny policy change reaches IAM. In our test the block reached Antigravity about 35 seconds after the user crossed the line. After release, access returned in a little over a minute and flickered between allowed and denied on the way. Google documents that group or policy changes can take longer than this.
 - **The running total can read slightly low.** Usage log entries are written on a best-effort basis.
-- **The user's email is processed and stored.** The usage log identifies users by email, and the service needs it to manage the group. Prompts, code and responses are never stored or logged by the service.
+- **The user's email or WIF subject identifier is processed and stored.** The usage log identifies users by email (Cloud Identity) or canonical Workforce Identity principal (`principal://iam.googleapis.com/locations/global/workforcePools/...`), and the service needs it to manage enforcement. Prompts, code and responses are never stored or logged by the service.
 - **Keep "Prompt and response logging" off if you can.** With it on, full log entries (including content) pass through Pub/Sub on their way to the service. The service ignores the content, and the subscription keeps unprocessed messages for 10 minutes at most.
 - **Start in monitor mode.** `ENFORCEMENT_MODE=monitor` meters and logs who would be capped without blocking anyone. Switch to `enforce` when the numbers look right.
 - **Not covered:** users who reach models through a different route (direct Vertex AI access, a custom gateway, or a personal Google Account).
@@ -93,18 +96,79 @@ Antigravity shows a generic message: "Agent execution terminated due to error". 
 | --- | --- | --- |
 | `MONTHLY_CAP_USD` | required | Monthly cap per user |
 | `ENFORCEMENT_MODE` | `monitor` | `monitor` meters only; `enforce` blocks |
+| `ENFORCEMENT_BACKEND` | `cloud_identity_group` | `cloud_identity_group` (default), `iam_deny_policy` (WIF-native, no group required), or `auto` (group for Google users + deny policy for WIF principals) |
+| `DENY_POLICY_ID` | `agy-spend-cap-deny` | Project IAM v2 deny policy ID updated by `iam_deny_policy` / `auto` backends |
+| `WIF_POOL_ID` | unset | Optional Workforce Identity Pool ID used for sentinel formatting and `GET /me` email-to-WIF doc lookup |
+| `CAP_GROUP_EMAIL` | required unless `iam_deny_policy` | Cloud Identity security group email (required for `cloud_identity_group` and `auto`; optional for `iam_deny_policy`) |
 | `COST_BASIS` | `estimated` | `estimated` counts every call at pay-as-you-go price; `overage` counts only billed overage |
 | `VELOCITY_CAP_USD` | `0` (off) | Spend within the window that triggers a cooldown |
 | `VELOCITY_WINDOW_MIN` | `5` | Window for the velocity check |
 | `COOLDOWN_MIN` | `60` | Length of a cooldown |
 | `FALLBACK_USD_PER_MILLION_WTU` | unset | Price to use when an entry has no cost field |
-| `EXEMPT_USERS` | unset | Comma-separated emails that are metered but never blocked |
+| `EXEMPT_USERS` | unset | Comma-separated emails or canonical WIF `principal://...` URIs that are metered but never blocked |
 | `ALERT_WEBHOOK_URL` | unset | Optional HTTPS webhook (`https://` public endpoint only; rejects `http://`, `file://`, private IP, and metadata URLs) notified on 50%, 80%, `user_capped`, and `user_cooldown` events (fail-open) |
 | `IT_CONTACT_EMAIL` | unset | Optional IT support email included in webhook alerts and `GET /me` responses |
 
-The service records its own state in Firestore, document `status/service`: `mode` (`monitor` or `enforce`), `monthlyCapUsd` (the default cap), `costBasis` and `updatedAt` (refreshed every 5 minutes). Dashboards read this to show whether blocking is on. Per-user documents are in collection `usage`, with ID `YYYY-MM_email`.
+The service records its own state in Firestore, document `status/service`: `mode` (`monitor` or `enforce`), `enforcementBackend`, `monthlyCapUsd` (the default cap), `costBasis` and `updatedAt` (refreshed every 5 minutes). Dashboards read this to show whether blocking is on. Per-user documents are in collection `usage`, with ID `YYYY-MM_email` for Cloud Identity users or `YYYY-MM_wif_<pool>_<subject>` for WIF principals.
 
-Per-user changes live in Firestore, collection `overrides`, document ID = the user's email: `monthlyCapUsd` (number) raises or lowers one user's cap, `exempt` (true) exempts one user. Changes apply within 5 minutes.
+Per-user changes live in Firestore, collection `overrides`, document ID = the user's email (or `wif_<pool>_<subject>` for WIF): `monthlyCapUsd` (number) raises or lowers one user's cap, `exempt` (true) exempts one user. Changes apply within 5 minutes.
+
+## Workforce Identity Federation (WIF / Entra ID / Okta) Setup
+
+When Antigravity users authenticate through **Workforce Identity Federation** (so `labels.user_id` arrives as `principal://iam.googleapis.com/locations/global/workforcePools/YOUR_WIF_POOL_ID/subject/<subject>` rather than a Cloud Identity `user:` account), deploy with `ENFORCEMENT_BACKEND=iam_deny_policy` (or `ENFORCEMENT_BACKEND=auto` for mixed Google + WIF fleets):
+
+1. **Create the initial WIF deny policy** (uses a non-matching sentinel principal `__agy-spend-cap-sentinel__` because IAM v2 rejects an empty `deniedPrincipals` list; replace `YOUR_WIF_POOL_ID` in `deploy/deny-policy-wif.json` first):
+   ```bash
+   gcloud iam policies create agy-spend-cap-deny \
+     --attachment-point=cloudresourcemanager.googleapis.com/projects/YOUR_PROJECT_ID \
+     --kind=denypolicies \
+     --policy-file=deploy/deny-policy-wif.json \
+     --quiet
+   ```
+   *(For `ENFORCEMENT_BACKEND=auto` mixed fleets, start from `deploy/deny-policy.json` with `principalSet://goog/group/YOUR_CAP_GROUP_EMAIL`; the service preserves that group entry while adding/removing individual WIF `principal://...` entries.)*
+
+2. **Grant least-privilege deny-policy update permissions to the Cloud Run runtime SA (`agy-spend-cap@YOUR_PROJECT_ID.iam.gserviceaccount.com`):**
+   - **Recommended least-privilege custom org role** (grants only read + update on deny policies, not create/delete):
+     ```bash
+     gcloud iam roles create agySpendCapDenyUpdater \
+       --organization=YOUR_ORG_ID \
+       --title="Antigravity Spend Cap Deny Policy Updater" \
+       --description="Reads and updates project IAM v2 deny policies for per-user spend caps" \
+       --permissions=iam.denypolicies.get,iam.denypolicies.update \
+       --stage=GA
+
+     gcloud organizations add-iam-policy-binding YOUR_ORG_ID \
+       --member=serviceAccount:agy-spend-cap@YOUR_PROJECT_ID.iam.gserviceaccount.com \
+       --role=organizations/YOUR_ORG_ID/roles/agySpendCapDenyUpdater \
+       --condition=None --quiet
+     ```
+   - **Alternative built-in org role** (broader, includes create/delete): grant `roles/iam.denyAdmin` at the **organization** level to `serviceAccount:agy-spend-cap@YOUR_PROJECT_ID.iam.gserviceaccount.com` (`roles/iam.denyAdmin` cannot be bound at project scope).
+
+3. **Deploy Cloud Run in WIF monitor mode first** (no `CAP_GROUP_EMAIL` required for `iam_deny_policy`):
+   ```bash
+   cp ./service/gcloudignore.txt ./service/.gcloudignore
+   gcloud run deploy agy-spend-cap --source=./service --region=YOUR_REGION --no-allow-unauthenticated --ingress=internal \
+     --service-account=agy-spend-cap@YOUR_PROJECT_ID.iam.gserviceaccount.com --max-instances=2 \
+     --set-env-vars=PROJECT_ID=YOUR_PROJECT_ID,FIRESTORE_DB=agy-spend-caps,ENFORCEMENT_BACKEND=iam_deny_policy,DENY_POLICY_ID=agy-spend-cap-deny,WIF_POOL_ID=YOUR_WIF_POOL_ID,MONTHLY_CAP_USD=25,ENFORCEMENT_MODE=monitor \
+     --project=YOUR_PROJECT_ID --quiet
+   ```
+   Skip the three `gcloud identity groups ...` commands when using `ENFORCEMENT_BACKEND=iam_deny_policy`.
+
+4. **Large capped cohorts (Entra ID / Okta group `principalSet` note):** IAM v2 deny policies enforce per-policy principal limits (the service logs a `WARNING` once `deniedPrincipals` reaches 400 entries). If an agency expects hundreds of concurrently capped WIF users in a single month, route `ALERT_WEBHOOK_URL` to an Entra ID / Okta automation hook that adds capped users to an IdP security group and deny that group via `principalSet://iam.googleapis.com/locations/global/workforcePools/YOUR_WIF_POOL_ID/group/YOUR_IDP_GROUP_ID` instead of listing hundreds of individual subjects in the deny policy.
+
+5. **Manual WIF release & rollback:**
+   - **Release one WIF user immediately:** Export the policy, remove the user's `principal://.../subject/<subject>` entry (leaving the `__agy-spend-cap-sentinel__` entry in place so `deniedPrincipals` is never empty), and apply with the current `etag`:
+     ```bash
+     gcloud iam policies get agy-spend-cap-deny \
+       --attachment-point=cloudresourcemanager.googleapis.com/projects/YOUR_PROJECT_ID \
+       --kind=denypolicies --format=json > deny-policy-current.json
+     # Edit deny-policy-current.json to remove the user's principal://... entry (keep sentinel), then:
+     gcloud iam policies update agy-spend-cap-deny \
+       --attachment-point=cloudresourcemanager.googleapis.com/projects/YOUR_PROJECT_ID \
+       --kind=denypolicies --policy-file=deny-policy-current.json --quiet
+     ```
+     Also raise that user's cap or set `exempt: true` in Firestore `overrides`, so `/sweep` does not re-add them.
+   - **WIF teardown:** Follow `Remove everything (reverse order)` below, skipping `gcloud identity groups delete`, and remove the org-level custom role / `roles/iam.denyAdmin` binding on `serviceAccount:agy-spend-cap@YOUR_PROJECT_ID.iam.gserviceaccount.com`.
 
 ## Optional: User Spend Alerts (`ALERT_WEBHOOK_URL`) & Self-Service `GET /me`
 

@@ -1559,6 +1559,114 @@ function extractLatestMetricByInstance(tsRes, { scale = 1 } = {}) {
   return byId;
 }
 
+export function buildSandboxLogQueries(cleanProj, sinceIso) {
+  return {
+    iapQuery: {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `(protoPayload.serviceName="iap.googleapis.com" OR (protoPayload.serviceName="oslogin.googleapis.com" AND NOT protoPayload.methodName:"ListLoginProfiles") OR (logName:"orbit_auth" AND jsonPayload.message:"Accepted publickey")) AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 30,
+    },
+    hostQuery: {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `(logName:"orbit_auditd" OR logName:"orbit_auth" OR logName:"orbit_lifecycle") AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 50,
+    },
+    integrityQuery: {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `logName:"shielded_vm_integrity" AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 10,
+    },
+    natQuery: {
+      resourceNames: [`projects/${cleanProj}`],
+      filter: `logName:"compute.googleapis.com%2Fnat_flows" AND timestamp>="${sinceIso}"`,
+      orderBy: 'timestamp desc',
+      pageSize: 100,
+    },
+  };
+}
+
+export function parseSandboxHostAndIntegrityLogs(hostLogRes, integrityLogRes) {
+  const hostEntries = hostLogRes && hostLogRes.ok && Array.isArray(hostLogRes.data && hostLogRes.data.entries)
+    ? hostLogRes.data.entries
+    : [];
+  const integrityEntries = integrityLogRes && integrityLogRes.ok && Array.isArray(integrityLogRes.data && integrityLogRes.data.entries)
+    ? integrityLogRes.data.entries
+    : [];
+
+  const merged = [];
+  const seenKeys = new Set();
+  for (const e of [...hostEntries, ...integrityEntries]) {
+    if (!e || typeof e !== 'object') continue;
+    const dedupKey = e.insertId
+      ? `${String(e.logName || '')}|${String(e.insertId)}`
+      : `${String(e.logName || '')}|${String(e.timestamp || '')}|${String(e.textPayload || '')}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+    merged.push(e);
+  }
+  merged.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+  let integrityPassCount = 0;
+  let integrityFailCount = 0;
+  let tamperAlertCount = 0;
+  const decodeAuditHex = (raw) =>
+    raw.replace(/proctitle=([0-9A-Fa-f]{4,})/g, (_, hex) => {
+      try {
+        const buf = Buffer.from(hex.length % 2 === 0 ? hex : hex.slice(0, -1), 'hex');
+        const decoded = buf.toString('utf8').replace(/\u0000+/g, ' ').replace(/[^\x20-\x7e]/g, '').trim();
+        return decoded ? `cmd="${decoded.slice(0, 140)}"` : `proctitle=${hex.slice(0, 24)}`;
+      } catch {
+        return `proctitle=${hex.slice(0, 24)}`;
+      }
+    });
+
+  const auditEvents = [];
+  for (const e of merged) {
+    const logRaw = decodeURIComponent(String(e.logName || ''));
+    const streamName = logRaw.split('/').pop() || 'unknown';
+    let stream = 'other';
+    if (streamName.includes('orbit_auditd')) stream = 'auditd';
+    else if (streamName.includes('orbit_auth')) stream = 'auth';
+    else if (streamName.includes('orbit_lifecycle')) stream = 'lifecycle';
+    else if (streamName.includes('shielded_vm_integrity')) stream = 'integrity';
+
+    const jp = e.jsonPayload || {};
+    let msg = String(e.textPayload || jp.message || '');
+    if (stream === 'integrity') {
+      const hasEarly = Boolean(jp.earlyBootReportEvent && typeof jp.earlyBootReportEvent === 'object');
+      const hasLate = Boolean(jp.lateBootReportEvent && typeof jp.lateBootReportEvent === 'object');
+      if (!hasEarly && !hasLate) {
+        // Skip blank/informational shielded_vm_integrity entries without boot attestation reports.
+        continue;
+      }
+      const earlyOk = hasEarly ? jp.earlyBootReportEvent.policyEvaluationPassed !== false : true;
+      const lateOk = hasLate ? jp.lateBootReportEvent.policyEvaluationPassed !== false : true;
+      const passed = earlyOk && lateOk;
+      if (passed) integrityPassCount++;
+      else integrityFailCount++;
+      const parts = [];
+      if (hasEarly) parts.push(`early=${earlyOk ? 'PASS' : 'FAIL'}`);
+      if (hasLate) parts.push(`late=${lateOk ? 'PASS' : 'FAIL'}`);
+      msg = `Shielded VM boot attestation: ${parts.join(', ')}`;
+    } else if (stream === 'auditd') {
+      msg = decodeAuditHex(msg);
+    }
+    if (msg.includes('orbit_identity_config')) tamperAlertCount++;
+    auditEvents.push({
+      timestamp: String(e.timestamp || '').slice(0, 19).replace('T', ' '),
+      stream,
+      instanceId: String((e.resource && e.resource.labels && e.resource.labels.instance_id) || '--'),
+      severity: String(e.severity || 'DEFAULT'),
+      message: msg.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) || '(structured event)',
+    });
+  }
+
+  return { auditEvents, integrityPassCount, integrityFailCount, tamperAlertCount };
+}
+
 export async function fetchSandboxFleet(projectId, windowHours = 24) {
   const cleanProj = String(projectId || '').trim();
   if (!PROJECT_ID_RE.test(cleanProj)) {
@@ -1597,7 +1705,8 @@ export async function fetchSandboxFleet(projectId, windowHours = 24) {
     `&aggregation.alignmentPeriod=300s&aggregation.perSeriesAligner=ALIGN_MEAN&pageSize=100`;
 
   const logEndpoint = 'https://logging.googleapis.com/v2/entries:list';
-  const [instRes, polRes, cpuRes, memRes, diskRes, iapLogRes, hostLogRes, natLogRes] = await Promise.all([
+  const { iapQuery, hostQuery, integrityQuery, natQuery } = buildSandboxLogQueries(cleanProj, sinceIso);
+  const [instRes, polRes, cpuRes, memRes, diskRes, iapLogRes, hostLogRes, integrityLogRes, natLogRes] = await Promise.all([
     gcpGetJson(
       `https://compute.googleapis.com/compute/v1/projects/${encProj}/aggregated/instances?filter=${encodeURIComponent('labels.wave=wave4-cloud-sandbox')}&maxResults=200`,
       auth.token,
@@ -1611,24 +1720,10 @@ export async function fetchSandboxFleet(projectId, windowHours = 24) {
     gcpGetJson(cpuUrl, auth.token, cleanProj),
     gcpGetJson(memUrl, auth.token, cleanProj),
     gcpGetJson(diskUrl, auth.token, cleanProj),
-    gcpPostJson(logEndpoint, auth.token, cleanProj, {
-      resourceNames: [`projects/${cleanProj}`],
-      filter: `(protoPayload.serviceName="iap.googleapis.com" OR (protoPayload.serviceName="oslogin.googleapis.com" AND NOT protoPayload.methodName:"ListLoginProfiles") OR (logName:"orbit_auth" AND jsonPayload.message:"Accepted publickey")) AND timestamp>="${sinceIso}"`,
-      orderBy: 'timestamp desc',
-      pageSize: 30,
-    }),
-    gcpPostJson(logEndpoint, auth.token, cleanProj, {
-      resourceNames: [`projects/${cleanProj}`],
-      filter: `(logName:"orbit_auditd" OR logName:"orbit_auth" OR logName:"orbit_lifecycle" OR logName:"shielded_vm_integrity") AND timestamp>="${sinceIso}"`,
-      orderBy: 'timestamp desc',
-      pageSize: 50,
-    }),
-    gcpPostJson(logEndpoint, auth.token, cleanProj, {
-      resourceNames: [`projects/${cleanProj}`],
-      filter: `logName:"compute.googleapis.com%2Fnat_flows" AND timestamp>="${sinceIso}"`,
-      orderBy: 'timestamp desc',
-      pageSize: 100,
-    }),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, iapQuery),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, hostQuery),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, integrityQuery),
+    gcpPostJson(logEndpoint, auth.token, cleanProj, natQuery),
   ]);
 
   // 1. Parse Instance Schedules (Resource Policies)
@@ -1790,51 +1885,9 @@ export async function fetchSandboxFleet(projectId, windowHours = 24) {
     };
   });
 
-  // 5. Parse Host Audit, Auth, Lifecycle, and Shielded Integrity Events
-  const hostEntries = hostLogRes.ok && Array.isArray(hostLogRes.data.entries) ? hostLogRes.data.entries : [];
-  let integrityPassCount = 0;
-  let integrityFailCount = 0;
-  let tamperAlertCount = 0;
-  const decodeAuditHex = (raw) =>
-    raw.replace(/proctitle=([0-9A-Fa-f]{4,})/g, (_, hex) => {
-      try {
-        const buf = Buffer.from(hex.length % 2 === 0 ? hex : hex.slice(0, -1), 'hex');
-        const decoded = buf.toString('utf8').replace(/\u0000+/g, ' ').replace(/[^\x20-\x7e]/g, '').trim();
-        return decoded ? `cmd="${decoded.slice(0, 140)}"` : `proctitle=${hex.slice(0, 24)}`;
-      } catch {
-        return `proctitle=${hex.slice(0, 24)}`;
-      }
-    });
-  const auditEvents = hostEntries.map((e) => {
-    const logRaw = decodeURIComponent(String(e.logName || ''));
-    const streamName = logRaw.split('/').pop() || 'unknown';
-    let stream = 'other';
-    if (streamName.includes('orbit_auditd')) stream = 'auditd';
-    else if (streamName.includes('orbit_auth')) stream = 'auth';
-    else if (streamName.includes('orbit_lifecycle')) stream = 'lifecycle';
-    else if (streamName.includes('shielded_vm_integrity')) stream = 'integrity';
-
-    const jp = e.jsonPayload || {};
-    let msg = String(e.textPayload || jp.message || '');
-    if (stream === 'integrity') {
-      const earlyOk = jp.earlyBootReportEvent ? jp.earlyBootReportEvent.policyEvaluationPassed !== false : true;
-      const lateOk = jp.lateBootReportEvent ? jp.lateBootReportEvent.policyEvaluationPassed !== false : true;
-      const passed = earlyOk && lateOk;
-      if (passed) integrityPassCount++;
-      else integrityFailCount++;
-      msg = `Shielded VM boot attestation: early=${earlyOk ? 'PASS' : 'FAIL'}, late=${lateOk ? 'PASS' : 'FAIL'}`;
-    } else if (stream === 'auditd') {
-      msg = decodeAuditHex(msg);
-    }
-    if (msg.includes('orbit_identity_config')) tamperAlertCount++;
-    return {
-      timestamp: String(e.timestamp || '').slice(0, 19).replace('T', ' '),
-      stream,
-      instanceId: String((e.resource && e.resource.labels && e.resource.labels.instance_id) || '--'),
-      severity: String(e.severity || 'DEFAULT'),
-      message: msg.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) || '(structured event)',
-    };
-  });
+  // 5. Parse Host Audit, Auth, Lifecycle, and dedicated Shielded Integrity Events
+  const { auditEvents, integrityPassCount, integrityFailCount, tamperAlertCount } =
+    parseSandboxHostAndIntegrityLogs(hostLogRes, integrityLogRes);
 
   // 5b. Correlate Last Park Reason + Schedule IAM Readiness per Sandbox Instance
   const lastParkByInst = new Map();
@@ -1925,6 +1978,7 @@ export async function fetchSandboxFleet(projectId, windowHours = 24) {
     !cpuRes.ok && !memRes.ok ? `Cloud Monitoring: ${cpuRes.error || memRes.error}` : '',
     !iapLogRes.ok ? `IAP Logs: ${iapLogRes.error}` : '',
     !hostLogRes.ok ? `Host Audit Logs: ${hostLogRes.error}` : '',
+    !integrityLogRes.ok ? `Shielded Integrity Logs: ${integrityLogRes.error}` : '',
   ].filter(Boolean);
 
   return {

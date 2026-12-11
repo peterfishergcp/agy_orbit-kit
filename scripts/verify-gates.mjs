@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.4.0';
-const EXPECTED_TAG = 'orbit-v1.4.0';
+const EXPECTED_VERSION = '1.4.1';
+const EXPECTED_TAG = 'orbit-v1.4.1';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -554,7 +554,19 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
             warnings: [],
           };
         }
-        return { then(cb) { return Promise.resolve(cb({ status: 200, json: () => ({ then(c2) { return Promise.resolve(c2(payload)); } }) })); } };
+        return {
+          then(cb) {
+            return Promise.resolve(
+              cb({
+                ok: true,
+                status: 200,
+                statusText: 'OK',
+                text: () => Promise.resolve(JSON.stringify(payload)),
+                json: () => ({ then(c2) { return Promise.resolve(c2(payload)); } }),
+              })
+            );
+          },
+        };
       },
     };
     let allowPopup = true;
