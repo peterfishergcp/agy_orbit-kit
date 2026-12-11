@@ -369,7 +369,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.3.1');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.4.0');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -2636,7 +2636,7 @@
         ? 'Live Log Analytics: ' + baic.tableRef
         : baic.mode === 'cloud-logging-sample'
         ? 'Cloud Logging Sample: ' + baic.tableRef
-        : 'Setup Required (Zero-PII Metadata Logging)';
+        : 'Setup Required (Metadata-Only Logging)';
 
     if (perUserRows.length > 0) {
       nodes.push(
@@ -2761,7 +2761,7 @@
             el('h3', { className: 'card-title', text: 'New Agency Project Setup: Per-User Token Logging & Project Spend Caps' }),
             el('p', {
               className: 'muted',
-              text: 'Four zero-PII steps to light up full per-user FinOps and hard monthly spend limits on any new GCP project.',
+              text: 'Four metadata-only steps (no prompts, code or responses; includes each user\'s email) to light up full per-user FinOps and monthly spend limits on any new GCP project.',
             }),
           ]),
           el('div', { className: 'header-actions' }, [
@@ -2783,7 +2783,7 @@
           ]),
         ]),
         el('ol', { className: 'muted', style: { margin: '8px 0 0 18px', lineHeight: '1.6' } }, [
-          el('li', { text: 'Enable Zero-PII Metadata Logging: Google Cloud Console -> Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging -> Enabled (keep Prompts & responses logging OFF unless eDiscovery is approved).' }),
+          el('li', { text: 'Enable Metadata-Only Logging (no prompts, code or responses; includes each user\'s email): Google Cloud Console -> Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging -> Enabled (keep Prompts & responses logging OFF unless eDiscovery is approved).' }),
           el('li', { text: 'Export inference_response to BigQuery: Either upgrade _Default bucket for Observability Analytics + link to BigQuery, or create a scoped BigQuery Log Sink for businessaicode.googleapis.com/inference_response (>30d retention).' }),
           el('li', { text: 'Link Cloud Trace _AllSpans: Run gcloud logging links create trace_link --bucket=_Trace --location=global --project=' + pTarget + ' for Gemini Enterprise Web/Agent per-model tokens.' }),
           el('li', { text: 'Set Project Monthly Spend Limits or Reseller Per-User Caps: On direct Cloud Billing, enable billingbudgets.googleapis.com, set Project monthly spend limit under Gemini Enterprise -> Usage & spend -> Usage scoped strictly to 1 project + Vertex AI (aiplatform.googleapis.com, caps GE/Antigravity PayGo & 3P Claude) plus optional Cloud Run (run.googleapis.com), and enable Limit any single-user\'s quota (1x-10x multiplier). On reseller or channel-billed projects where Cloud Billing per-user spend caps are unavailable, run /ob-admin-user-spend-caps (server-side cap, applied within minutes, starting in monitor mode; stores the user\'s email and usage totals; never prompts, code or responses).' }),
@@ -3139,7 +3139,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.3.1') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.4.0') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -3238,7 +3238,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.3.1' }),
+                    el('td', { text: s.version || '1.4.0' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3450,7 +3450,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.3.1';
+    const localSuiteVer = (state && state.suiteVersion) || '1.4.0';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3464,7 +3464,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.3.1') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.4.0') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,

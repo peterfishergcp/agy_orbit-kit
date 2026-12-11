@@ -4,8 +4,9 @@
 //       -> Cloud Identity group membership -> IAM deny policy on the project.
 //
 // Privacy: the service reads only labels.user_id and jsonPayload.metadata.* from
-// each log entry. It never stores or logs prompts, code or responses, even when
-// "Prompt and response logging" is on and the entry carries them.
+// each log entry. It stores the user's email and usage totals; it never stores
+// or logs prompts, code or responses, even when "Prompt and response logging" is
+// on and the entry carries them.
 //
 // Zero npm dependencies: Node 20+ built-ins and Google REST APIs only.
 
@@ -15,9 +16,78 @@ import { pathToFileURL } from 'node:url';
 const STATES = { OK: 'ok', CAPPED: 'capped', COOLDOWN: 'cooldown', CLOSED: 'closed' };
 const EMAIL_RE = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}$/;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const WEBHOOK_TIMEOUT_MS = 4000;
+
+function isDisallowedWebhookHost(hostname) {
+  const h = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (
+    h === 'localhost' ||
+    h === '0.0.0.0' ||
+    h === '::1' ||
+    h === '::' ||
+    h === 'metadata' ||
+    h === 'metadata.google.internal' ||
+    h === 'metadata.goog' ||
+    h.endsWith('.internal') ||
+    h.endsWith('.local') ||
+    h.endsWith('.localhost')
+  ) {
+    return true;
+  }
+  // Reject IPv4 loopback, link-local (including 169.254.169.254), RFC1918, CGNAT, and 0/8.
+  const ipv4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  // Reject IPv6 private, link-local, or IPv4-mapped literals.
+  if (h.includes(':')) {
+    if (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('::ffff:')) return true;
+  }
+  return false;
+}
+
+export function validateWebhookUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return { ok: true, url: '' };
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'ALERT_WEBHOOK_URL must be a valid https:// URL' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'ALERT_WEBHOOK_URL must use https://' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'ALERT_WEBHOOK_URL must not contain embedded credentials' };
+  }
+  if (isDisallowedWebhookHost(parsed.hostname)) {
+    return { ok: false, error: 'ALERT_WEBHOOK_URL cannot target loopback, private IP, or metadata hosts' };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+export function extractIapUserEmail(headers = {}) {
+  const raw = headers['x-goog-authenticated-user-email'];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes(',') || /[\r\n\s]/.test(trimmed)) return null;
+  // Standard Google Cloud IAP prefix: "accounts.google.com:user@domain"
+  const email = trimmed.replace(/^[a-z0-9.-]+:/i, '').toLowerCase();
+  if (!EMAIL_RE.test(email)) return null;
+  return email;
+}
 
 export function loadConfig(env = process.env) {
   const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
+  const webhookCheck = validateWebhookUrl(env.ALERT_WEBHOOK_URL || '');
+  const itContactEmail = String(env.IT_CONTACT_EMAIL || '').trim().toLowerCase();
   const cfg = {
     projectId: env.PROJECT_ID || env.GOOGLE_CLOUD_PROJECT || '',
     database: env.FIRESTORE_DB || 'agy-spend-caps',
@@ -30,6 +100,8 @@ export function loadConfig(env = process.env) {
     fallbackUsdPerMillionWtu: num(env.FALLBACK_USD_PER_MILLION_WTU, null),
     enforce: env.ENFORCEMENT_MODE === 'enforce',
     exempt: new Set((env.EXEMPT_USERS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean)),
+    alertWebhookUrl: webhookCheck.ok ? webhookCheck.url : '',
+    itContactEmail,
   };
   const errors = [];
   if (!cfg.projectId) errors.push('PROJECT_ID is required');
@@ -37,6 +109,10 @@ export function loadConfig(env = process.env) {
   if (!(cfg.monthlyCapUsd > 0)) errors.push('MONTHLY_CAP_USD must be a positive number');
   for (const k of ['velocityCapUsd', 'velocityWindowMin', 'cooldownMin']) {
     if (!(cfg[k] >= 0)) errors.push(`${k} must be zero or a positive number`);
+  }
+  if (!webhookCheck.ok) errors.push(webhookCheck.error);
+  if (itContactEmail && !EMAIL_RE.test(itContactEmail)) {
+    errors.push('IT_CONTACT_EMAIL must be a valid email address');
   }
   return { cfg, errors };
 }
@@ -109,6 +185,48 @@ export function evaluate({ usd, prevUsd, windowUsd, state, capUsd, exempt }, cfg
 function log(severity, event, fields = {}) {
   // Structured log line. Never pass log-entry payloads in here.
   process.stdout.write(JSON.stringify({ severity, event, ...fields }) + '\n');
+}
+
+// Sends a metadata-only JSON alert to an optional HTTPS webhook. Fail-open:
+// network, timeout, or HTTP failures are logged and never block metering.
+export async function sendAlertWebhook(cfg, alert, fetchImpl = fetch) {
+  if (!cfg || !cfg.alertWebhookUrl) return { sent: false, reason: 'unconfigured' };
+  const check = validateWebhookUrl(cfg.alertWebhookUrl);
+  if (!check.ok || !check.url) {
+    log('WARNING', 'alert_webhook_rejected', { error: check.error || 'invalid_url' });
+    return { sent: false, reason: 'invalid_url' };
+  }
+  // Strictly construct minimal metadata-only payload (never prompts, code, or responses).
+  const payload = {
+    event: String(alert.event || 'spend_alert'),
+    user: String(alert.user || ''),
+    percent: Number(alert.percent) || 0,
+    monthlyCapUsd: Number(alert.monthlyCapUsd) || 0,
+    mode: cfg.enforce ? 'enforce' : 'monitor',
+    ...(cfg.itContactEmail ? { itContactEmail: cfg.itContactEmail } : {}),
+  };
+  try {
+    const res = await fetchImpl(check.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+    });
+    if (!res || !res.ok) {
+      const code = res ? res.status : 'unknown';
+      log('WARNING', 'alert_webhook_failed', { alertEvent: payload.event, user: payload.user, status: code });
+      return { sent: false, status: code };
+    }
+    return { sent: true, status: res.status };
+  } catch (err) {
+    log('WARNING', 'alert_webhook_failed', {
+      alertEvent: payload.event,
+      user: payload.user,
+      error: String((err && err.message) || err),
+    });
+    return { sent: false, error: String((err && err.message) || err) };
+  }
 }
 
 // ---- Google API helpers (metadata-server token, REST) ----
@@ -281,8 +399,27 @@ function makeGroup(cfg) {
 
 // ---- Core operations ----
 
-export function makeApp(cfg, store = makeStore(cfg), group = makeGroup(cfg), now = () => Date.now()) {
+export function makeApp(
+  cfg,
+  store = makeStore(cfg),
+  group = makeGroup(cfg),
+  now = () => Date.now(),
+  notifyAlert = (alert) => sendAlertWebhook(cfg, alert),
+) {
   const currentMonth = () => new Date(now()).toISOString().slice(0, 7);
+
+  async function safeNotify(alert) {
+    if (!cfg.alertWebhookUrl) return;
+    try {
+      await notifyAlert(alert);
+    } catch (err) {
+      log('WARNING', 'alert_webhook_failed', {
+        alertEvent: alert.event,
+        user: alert.user,
+        error: String((err && err.message) || err),
+      });
+    }
+  }
 
   async function limits(email) {
     const o = (await store.get('overrides', email)) || {};
@@ -292,7 +429,7 @@ export function makeApp(cfg, store = makeStore(cfg), group = makeGroup(cfg), now
     };
   }
 
-  async function block(docId, email, state, extra) {
+  async function block(docId, email, state, extra, capUsd) {
     await store.patch('usage', docId, {
       state,
       blockedAt: new Date(now()),
@@ -300,7 +437,16 @@ export function makeApp(cfg, store = makeStore(cfg), group = makeGroup(cfg), now
       enforced: cfg.enforce,
       ...extra,
     });
-    log('NOTICE', state === STATES.CAPPED ? 'user_capped' : 'user_cooldown', { user: email, enforced: cfg.enforce });
+    const eventName = state === STATES.CAPPED ? 'user_capped' : 'user_cooldown';
+    log('NOTICE', eventName, { user: email, enforced: cfg.enforce });
+    await safeNotify({
+      event: eventName,
+      user: email,
+      percent: 100,
+      monthlyCapUsd: capUsd,
+      mode: cfg.enforce ? 'enforce' : 'monitor',
+      ...(cfg.itContactEmail ? { itContactEmail: cfg.itContactEmail } : {}),
+    });
     if (!cfg.enforce) return;
     try {
       await group.add(email);
@@ -344,12 +490,50 @@ export function makeApp(cfg, store = makeStore(cfg), group = makeGroup(cfg), now
     );
     for (const pct of decision.newAlerts) {
       log('NOTICE', 'spend_alert', { user: u.email, percent: pct, capUsd: lim.capUsd });
+      await safeNotify({
+        event: 'spend_alert',
+        user: u.email,
+        percent: pct,
+        monthlyCapUsd: lim.capUsd,
+        mode: cfg.enforce ? 'enforce' : 'monitor',
+        ...(cfg.itContactEmail ? { itContactEmail: cfg.itContactEmail } : {}),
+      });
     }
-    if (decision.action === 'cap') await block(docId, u.email, STATES.CAPPED, { cooldownUntil: undefined });
+    if (decision.action === 'cap') {
+      await block(docId, u.email, STATES.CAPPED, { cooldownUntil: undefined }, lim.capUsd);
+    }
     if (decision.action === 'cooldown') {
-      await block(docId, u.email, STATES.COOLDOWN, { cooldownUntil: new Date(now() + cfg.cooldownMin * 60_000) });
+      await block(docId, u.email, STATES.COOLDOWN, { cooldownUntil: new Date(now() + cfg.cooldownMin * 60_000) }, lim.capUsd);
     }
     return { counted: true, action: decision.action };
+  }
+
+  // Read-only single-user current UTC month status for optional GET /me endpoint.
+  async function getMe(email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanEmail)) return null;
+    const month = currentMonth();
+    const docId = `${month}_${cleanEmail}`;
+    const [doc, lim] = await Promise.all([store.get('usage', docId), limits(cleanEmail)]);
+    const usd = Number((Number(doc?.usd) || 0).toFixed(4));
+    const capUsd = lim.capUsd;
+    const percent = capUsd > 0 ? Number(((usd / capUsd) * 100).toFixed(1)) : 0;
+    return {
+      user: cleanEmail,
+      month,
+      usd,
+      wtu: Math.round(Number(doc?.wtu) || 0),
+      tokens: Math.round(Number(doc?.tokens) || 0),
+      calls: Math.round(Number(doc?.calls) || 0),
+      capUsd,
+      percent,
+      state: doc?.state || STATES.OK,
+      mode: cfg.enforce ? 'enforce' : 'monitor',
+      exempt: lim.exempt,
+      cooldownUntil: doc?.cooldownUntil || null,
+      updatedAt: doc?.updatedAt || null,
+      ...(cfg.itContactEmail ? { itContactEmail: cfg.itContactEmail } : {}),
+    };
   }
 
   // Writes status/service so dashboards can show the mode, the default cap and when
@@ -427,7 +611,7 @@ export function makeApp(cfg, store = makeStore(cfg), group = makeGroup(cfg), now
     return { ...swept, removed };
   }
 
-  return { handleEntry, sweep, reset, heartbeat };
+  return { handleEntry, sweep, reset, heartbeat, getMe };
 }
 
 // ---- HTTP server ----
@@ -448,16 +632,31 @@ function readBody(req) {
 
 export function makeServer(app) {
   // Authentication is done by Cloud Run IAM (deploy with --no-allow-unauthenticated
-  // and --ingress=internal). TODO(security): if this service is ever exposed without
-  // the Cloud Run invoker check, verify the Pub/Sub OIDC token here.
+  // and --ingress=internal for Pub/Sub + Scheduler; enable --iap on a separate
+  // Load Balancer / Cloud Run IAP route if exposing optional GET /me).
+  // TODO(security): if exposed outside Cloud Run IAM/IAP, verify Pub/Sub OIDC tokens
+  // and cryptographic x-goog-iap-jwt-assertion signatures before trusting headers,
+  // and add per-IP/per-user rate limiting at Cloud Armor or the HTTP handler.
   return http.createServer(async (req, res) => {
     const send = (code, body) => {
-      res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.writeHead(code, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+      });
       res.end(body ? JSON.stringify(body) : '');
     };
     try {
       const path = (req.url || '').split('?')[0];
       if (req.method === 'GET' && path === '/healthz') return send(200, { ok: true });
+      if (req.method === 'GET' && path === '/me') {
+        const email = extractIapUserEmail(req.headers);
+        if (!email) return send(401, { error: 'unauthorized' });
+        const status = await app.getMe(email);
+        if (!status) return send(401, { error: 'unauthorized' });
+        return send(200, status);
+      }
       if (req.method !== 'POST') return send(405, { error: 'method not allowed' });
       if (path === '/pubsub') {
         let entry;

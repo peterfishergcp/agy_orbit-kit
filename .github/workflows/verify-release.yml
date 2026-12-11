@@ -57,6 +57,12 @@ jobs:
       - name: Run updater private-repo auth unit tests
         run: node --test scripts/updater-auth.test.mjs
 
+      - name: Run clean-room token simulator unit tests
+        run: node --test scripts/orbit-token-simulator.test.mjs
+
+      - name: Run Orbit Hub Usage & Hygiene tests
+        run: node --test scripts/orbit-hub-usage-hygiene.test.mjs
+
       - name: Run bundled spend-cap service unit tests
         run: node --test layer2-packs/orbit-admin/skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs
 

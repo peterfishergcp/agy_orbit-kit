@@ -53,6 +53,7 @@ Use the bundled canonical deployment guide [`assets/spend-cap/README.md`](assets
 
 Key deployment gotchas from [`assets/spend-cap/README.md`](assets/spend-cap/README.md):
 - **Copy `gcloudignore.txt` into place before deploying:** The Cloud Run upload exclusion list ships as `assets/spend-cap/service/gcloudignore.txt` — run `cp ./service/gcloudignore.txt ./service/.gcloudignore` before `gcloud run deploy`.
+- **Optional outbound alert webhook (`ALERT_WEBHOOK_URL` + `IT_CONTACT_EMAIL`) & read-only `GET /me`:** Set `ALERT_WEBHOOK_URL` (strictly `https://`, public endpoint only) to send fail-open metadata-only JSON alerts on `50%`, `80%`, `user_capped`, and `user_cooldown` events. If fronted by IAP, `GET /me` reads `x-goog-authenticated-user-email` (fail-closed `401`) and returns only that user's current UTC month totals for Orbit Hub's optional `guardrails.spendCapStatusUrl` banner.
 - **Create the group with `--with-initial-owner=empty`:** By default the admin who creates the group becomes a member and would be blocked the moment the deny policy exists.
 - **Two commands for the `MANAGER` role:** Adding the `agy-spend-cap` service account as `MEMBER` and `MANAGER` in a single command is rejected; add it as `MEMBER` first, then run `modify-membership-roles --add-roles=MANAGER`.
 - **Transient HTTP `403`s (~1 minute) on Pub/Sub push delivery:** Push deliveries fail with `403` briefly after the `roles/run.invoker` binding is created; Pub/Sub retries and nothing is lost.

@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadConfig, parseLogEntry, evaluate, makeApp } from '../server.mjs';
+import http from 'node:http';
+import {
+  loadConfig,
+  parseLogEntry,
+  evaluate,
+  makeApp,
+  makeServer,
+  validateWebhookUrl,
+  extractIapUserEmail,
+  sendAlertWebhook,
+} from '../server.mjs';
 
 const env = {
   PROJECT_ID: 'demo-project',
@@ -69,6 +79,21 @@ function fakes() {
     async members() { return [...members]; },
   };
   return { docs, members, store, group };
+}
+
+function httpGet(port, pathWithQuery, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathWithQuery, method: 'GET', headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode, headers: res.headers, body: text ? JSON.parse(text) : null });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 test('config validation rejects missing values', () => {
@@ -205,4 +230,148 @@ test('sweep records the service mode and default cap for dashboards', async () =
   assert.equal(st.updatedAt, new Date(T0).toISOString());
   await makeApp(cfg, f.store, f.group, () => T0).sweep();
   assert.equal(f.docs.get('status/service').mode, 'enforce');
+});
+
+test('validateWebhookUrl allows https public hooks and rejects http, file, metadata, and private IPs', () => {
+  assert.equal(validateWebhookUrl('').ok, true);
+  assert.equal(validateWebhookUrl('https://hooks.agency.example.gov/spend-alerts').ok, true);
+  for (const bad of [
+    'http://hooks.agency.example.gov/spend-alerts',
+    'file:///etc/passwd',
+    'https://169.254.169.254/computeMetadata/v1/',
+    'https://metadata.google.internal/computeMetadata/v1/',
+    'https://localhost/hook',
+    'https://127.0.0.1:8443/hook',
+    'https://10.0.0.5/hook',
+    'https://192.168.1.10/hook',
+    'https://user:pass@hooks.agency.example.gov/hook',
+    'not-a-url',
+  ]) {
+    assert.equal(validateWebhookUrl(bad).ok, false, `expected reject for ${bad}`);
+  }
+  const badCfg = loadConfig({ ...env, ALERT_WEBHOOK_URL: 'http://insecure.example.gov/hook' });
+  assert.ok(badCfg.errors.some((e) => e.includes('https://')));
+  const badEmail = loadConfig({ ...env, IT_CONTACT_EMAIL: 'not an email' });
+  assert.ok(badEmail.errors.some((e) => e.includes('IT_CONTACT_EMAIL')));
+});
+
+test('webhook alerting fires on 50%, 80%, user_capped, and user_cooldown with metadata-only payload and fail-open resilience', async () => {
+  const delivered = [];
+  const { cfg: alertCfg, errors } = loadConfig({
+    ...env,
+    VELOCITY_CAP_USD: '0',
+    ALERT_WEBHOOK_URL: 'https://hooks.agency.example.gov/alerts',
+    IT_CONTACT_EMAIL: 'ai-helpdesk@example.edu',
+  });
+  assert.equal(errors.length, 0);
+
+  const mockFetch = async (url, opts) => {
+    delivered.push({ url, method: opts.method, redirect: opts.redirect, body: JSON.parse(opts.body) });
+    return { ok: true, status: 200 };
+  };
+
+  const f = fakes();
+  const app = makeApp(alertCfg, f.store, f.group, () => T0, (alert) => sendAlertWebhook(alertCfg, alert, mockFetch));
+
+  await app.handleEntry(entry(5.5)); // crosses 50%
+  await app.handleEntry(entry(3.0)); // crosses 80% (8.5)
+  await app.handleEntry(entry(2.0)); // crosses 100% -> user_capped (10.5)
+
+  assert.equal(delivered.length, 3);
+  assert.deepEqual(
+    delivered.map((d) => [d.body.event, d.body.percent, d.body.user, d.body.monthlyCapUsd, d.body.mode, d.body.itContactEmail]),
+    [
+      ['spend_alert', 50, 'alice@example.edu', 10, 'enforce', 'ai-helpdesk@example.edu'],
+      ['spend_alert', 80, 'alice@example.edu', 10, 'enforce', 'ai-helpdesk@example.edu'],
+      ['user_capped', 100, 'alice@example.edu', 10, 'enforce', 'ai-helpdesk@example.edu'],
+    ],
+  );
+  // Zero prompts, code, or responses in any webhook payload; redirect: manual enforced
+  for (const d of delivered) {
+    assert.equal(d.redirect, 'manual');
+    assert.equal(JSON.stringify(d.body).includes('SECRET'), false);
+    assert.deepEqual(Object.keys(d.body).sort(), ['event', 'itContactEmail', 'mode', 'monthlyCapUsd', 'percent', 'user']);
+  }
+
+  // Velocity cooldown also notifies webhook with event='user_cooldown'
+  const cdEvents = [];
+  const cdCfg = { ...alertCfg, velocityCapUsd: 4 };
+  const fCd = fakes();
+  const cdApp = makeApp(cdCfg, fCd.store, fCd.group, () => T0, async (alert) => { cdEvents.push(alert); });
+  await cdApp.handleEntry(entry(4.5));
+  assert.equal(cdEvents.length, 1);
+  assert.equal(cdEvents[0].event, 'user_cooldown');
+  assert.equal(cdEvents[0].percent, 100);
+
+  // Fail-open: webhook failure (throw or HTTP 500) must NEVER block metering or enforcement
+  const fFail = fakes();
+  const failFetch = async () => { throw new Error('webhook timeout'); };
+  const failApp = makeApp(alertCfg, fFail.store, fFail.group, () => T0, (alert) => sendAlertWebhook(alertCfg, alert, failFetch));
+  const res = await failApp.handleEntry(entry(12));
+  assert.deepEqual(res, { counted: true, action: 'cap' });
+  assert.ok(fFail.members.has('alice@example.edu'));
+});
+
+test('GET /me enforces IAP x-goog-authenticated-user-email (401 fail-closed) and isolates single-user current UTC month totals', async () => {
+  assert.equal(extractIapUserEmail({}), null);
+  assert.equal(extractIapUserEmail({ 'x-goog-authenticated-user-email': 'not-an-email' }), null);
+  assert.equal(extractIapUserEmail({ 'x-goog-authenticated-user-email': 'accounts.google.com:Alice@Example.edu' }), 'alice@example.edu');
+
+  const f = fakes();
+  const { cfg: meCfg } = loadConfig({ ...env, VELOCITY_CAP_USD: '0', IT_CONTACT_EMAIL: 'it-help@example.edu' });
+  const app = makeApp(meCfg, f.store, f.group, () => T0);
+
+  // Seed Alice and Bob in current month, plus Alice in a previous month
+  await app.handleEntry(entry(8.5, { labels: { user_id: 'user:alice@example.edu' } }));
+  await app.handleEntry(entry(99.0, { labels: { user_id: 'user:bob@example.edu' } }));
+  f.docs.set('usage/2026-11_alice@example.edu', { user: 'alice@example.edu', month: '2026-11', usd: 50, state: 'closed' });
+  f.docs.set('overrides/bob@example.edu', { monthlyCapUsd: 200 });
+
+  const srv = makeServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+
+  try {
+    // Missing / malformed header -> 401 fail-closed
+    const rMissing = await httpGet(port, '/me');
+    assert.equal(rMissing.status, 401);
+    assert.equal(rMissing.headers['cache-control'], 'no-store');
+    assert.equal(rMissing.headers['x-content-type-options'], 'nosniff');
+
+    const rBad = await httpGet(port, '/me', { 'x-goog-authenticated-user-email': 'accounts.google.com:../bad' });
+    assert.equal(rBad.status, 401);
+
+    // Authenticated Alice sees ONLY Alice's current UTC month totals even if ?user=bob@example.edu is passed
+    const rAlice = await httpGet(port, '/me?user=bob@example.edu', {
+      'x-goog-authenticated-user-email': 'accounts.google.com:Alice@Example.edu',
+    });
+    assert.equal(rAlice.status, 200);
+    assert.equal(rAlice.body.user, 'alice@example.edu');
+    assert.equal(rAlice.body.month, '2026-12');
+    assert.equal(rAlice.body.usd, 8.5);
+    assert.equal(rAlice.body.capUsd, 10);
+    assert.equal(rAlice.body.percent, 85);
+    assert.equal(rAlice.body.state, 'ok');
+    assert.equal(rAlice.body.mode, 'enforce');
+    assert.equal(rAlice.body.itContactEmail, 'it-help@example.edu');
+    assert.equal(JSON.stringify(rAlice.body).includes('bob@example.edu'), false);
+
+    // Authenticated Bob gets Bob's override cap ($200)
+    const rBob = await httpGet(port, '/me', { 'x-goog-authenticated-user-email': 'bob@example.edu' });
+    assert.equal(rBob.status, 200);
+    assert.equal(rBob.body.user, 'bob@example.edu');
+    assert.equal(rBob.body.usd, 99);
+    assert.equal(rBob.body.capUsd, 200);
+    assert.equal(rBob.body.percent, 49.5);
+
+    // New user with no usage doc yet returns clean $0 / state ok
+    const rNew = await httpGet(port, '/me', { 'x-goog-authenticated-user-email': 'accounts.google.com:carol@example.edu' });
+    assert.equal(rNew.status, 200);
+    assert.equal(rNew.body.user, 'carol@example.edu');
+    assert.equal(rNew.body.usd, 0);
+    assert.equal(rNew.body.percent, 0);
+    assert.equal(rNew.body.state, 'ok');
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
 });

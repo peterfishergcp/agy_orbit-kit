@@ -99,10 +99,33 @@ Antigravity shows a generic message: "Agent execution terminated due to error". 
 | `COOLDOWN_MIN` | `60` | Length of a cooldown |
 | `FALLBACK_USD_PER_MILLION_WTU` | unset | Price to use when an entry has no cost field |
 | `EXEMPT_USERS` | unset | Comma-separated emails that are metered but never blocked |
+| `ALERT_WEBHOOK_URL` | unset | Optional HTTPS webhook (`https://` public endpoint only; rejects `http://`, `file://`, private IP, and metadata URLs) notified on 50%, 80%, `user_capped`, and `user_cooldown` events (fail-open) |
+| `IT_CONTACT_EMAIL` | unset | Optional IT support email included in webhook alerts and `GET /me` responses |
 
 The service records its own state in Firestore, document `status/service`: `mode` (`monitor` or `enforce`), `monthlyCapUsd` (the default cap), `costBasis` and `updatedAt` (refreshed every 5 minutes). Dashboards read this to show whether blocking is on. Per-user documents are in collection `usage`, with ID `YYYY-MM_email`.
 
 Per-user changes live in Firestore, collection `overrides`, document ID = the user's email: `monthlyCapUsd` (number) raises or lowers one user's cap, `exempt` (true) exempts one user. Changes apply within 5 minutes.
+
+## Optional: User Spend Alerts (`ALERT_WEBHOOK_URL`) & Self-Service `GET /me`
+
+### Outbound Alert Webhook (Fail-Open, Metadata-Only)
+Set `ALERT_WEBHOOK_URL` (strictly `https://`, public host only) and optional `IT_CONTACT_EMAIL` on the Cloud Run service to notify Google Chat, Slack, Teams, or an IT automation hook whenever a user crosses `50%`, `80%`, `user_capped` (`100%`), or `user_cooldown` (`100%`):
+
+```json
+{
+  "event": "spend_alert",
+  "user": "analyst@agency.example.gov",
+  "percent": 80,
+  "monthlyCapUsd": 25,
+  "mode": "enforce",
+  "itContactEmail": "ai-helpdesk@agency.example.gov"
+}
+```
+
+Webhook calls are strictly fail-open (timeouts or non-2xx responses are logged as `WARNING` and never block metering or enforcement) and never include prompts, code, or responses.
+
+### Optional Read-Only `GET /me` Endpoint (for Orbit Hub `Usage & Hygiene`)
+If you expose a read-only IAP-authenticated route to the service (or front it with Cloud Run + IAP using `--ingress=internal-and-cloud-load-balancing` and `--no-allow-unauthenticated`), `GET /me` reads the IAP header `x-goog-authenticated-user-email` (failing closed with `HTTP 401` if missing or invalid) and returns **only** that authenticated user's current UTC month `usage/YYYY-MM_<email>` totals, `capUsd`, `percent`, `state`, `mode`, and `itContactEmail`. Point Layer 3 `agency-config.json` (`guardrails.spendCapStatusUrl`) to that `https://.../me` URL to display amber (`>=80%`) and red (`100%` — `Monthly cap reached - contact IT`) banners in **Orbit Hub -> Usage & Hygiene**.
 
 ## Optional: keep no usage logs in Cloud Logging
 

@@ -30,6 +30,7 @@ import {
   startLiveSession,
   writeLivePrefs,
 } from './vertex_live_bridge.mjs';
+import { fetchAuthoritativeSpendCapStatus, scanLocalTranscripts } from './usage_hygiene.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
@@ -209,6 +210,17 @@ const app = new SidecarApp();
 app.page('/', () => buildInlinedSidecarHtml(__dirname, ['sidecar_common.js', 'clawy_live_ui.js', 'app.js']));
 app.api('/styles.css', () => new Response(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8'), { contentType: 'text/css; charset=utf-8' }), 'GET');
 app.api('/api/state', () => buildState(), 'GET');
+
+app.api('/api/usage/hygiene', async () => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  const statusUrl =
+    (agency && agency.config && agency.config.guardrails && agency.config.guardrails.spendCapStatusUrl) || '';
+  const [usage, spendCap] = await Promise.all([
+    scanLocalTranscripts(),
+    fetchAuthoritativeSpendCapStatus(statusUrl),
+  ]);
+  return { ok: true, usage, spendCap };
+}, 'GET');
 
 app.api('/api/actions/add', (data) => {
   const text = String((data && data.text) || '').replace(/[\r\n\u0000-\u001f]/g, ' ').trim().slice(0, 240);

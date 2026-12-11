@@ -19,10 +19,12 @@
 
   const UI = window.OrbitUI;
   const { el } = UI;
-  const VALID_TABS = new Set(['overview', 'actions', 'initiatives', 'stakeholders', 'bulletins']);
+  const VALID_TABS = new Set(['overview', 'actions', 'initiatives', 'stakeholders', 'usage', 'bulletins']);
   let activeTab = 'overview';
   let selectedDay = null;
   let state = null;
+  let usageData = null;
+  let usageLoading = false;
   let shareOpen = false;
   let brandInfo = { shortPrefix: 'Orbit', displayName: 'Public Sector Agency', sourceLabel: 'Local Default' };
 
@@ -51,7 +53,7 @@
     if (subEl) subEl.textContent = brandInfo.displayName;
     if (markEl && !markEl.getAttribute('data-svg-icon')) markEl.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (skillsBtn) skillsBtn.textContent = brandInfo.shortPrefix + ' Skills';
-    if (verEl) verEl.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.3.1');
+    if (verEl) verEl.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.4.0');
     render();
     return false;
   }
@@ -59,6 +61,33 @@
   async function loadState() {
     const data = await UI.apiGet('/api/state');
     applyState(data);
+  }
+
+  async function loadUsageHygiene(force) {
+    if (usageLoading && !force) return;
+    usageLoading = true;
+    try {
+      const res = await UI.apiGet('/api/usage/hygiene');
+      if (res && res.ok && res.usage) {
+        usageData = res;
+      }
+    } catch {
+      // Fail-open cleanly if local scan endpoint is unavailable.
+    } finally {
+      usageLoading = false;
+      if (activeTab === 'usage') render();
+    }
+  }
+
+  function fmtCompactTokens(n) {
+    const val = Number(n) || 0;
+    if (val >= 1000000) return (val / 1000000).toFixed(2) + 'M';
+    if (val >= 1000) return (val / 1000).toFixed(1) + 'K';
+    return String(Math.round(val));
+  }
+
+  function fmtUsdVal(n) {
+    return '$' + (Number(n) || 0).toFixed(2);
   }
 
   function renderOverview() {
@@ -200,7 +229,11 @@
       {
         id: 'check-tokens',
         label: '6. TokenEconomics',
-        run: () => UI.dispatchPrompt('/ob-token-usage Retrieve my exact Antigravity token consumption across 5-hour, 24-hour, and 7-day windows and render the interactive Token Consumption report.', '/ob-token-usage'),
+        run: () => {
+          activeTab = 'usage';
+          loadUsageHygiene(true);
+          UI.showToast('Opened Usage & Hygiene (TokenEconomics) tab.');
+        },
       },
       {
         id: 'explore-skills',
@@ -354,7 +387,7 @@
       el('div', { className: 'card card-row' }, [
         el('div', null, [
           el('strong', { text: 'Active Skills: ' + (state.skillCount || 0) }),
-          el('span', { className: 'muted', text: ' · Release ' + ((cfg.packs && cfg.packs.releaseTag) || 'orbit-v1.3.1') + ' · Region ' + ((cfg.gcp && cfg.gcp.region) || 'us-east4') }),
+          el('span', { className: 'muted', text: ' · Release ' + ((cfg.packs && cfg.packs.releaseTag) || 'orbit-v1.4.0') + ' · Region ' + ((cfg.gcp && cfg.gcp.region) || 'us-east4') }),
         ]),
         el('button', {
           type: 'button',
@@ -469,6 +502,230 @@
             ]),
       ])
     );
+  }
+
+  function renderUsageHygiene() {
+    const cfg = (state && state.agency && state.agency.config) || {};
+    const supportEmail = (cfg.org && cfg.org.supportContact) || '';
+    const u = (usageData && usageData.usage) || null;
+    const sc = (usageData && usageData.spendCap) || null;
+
+    const w5 = (u && u.windows && u.windows.last5h) || { turns: 0, delegations: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, totalTokens: 0, estimatedUsd: 0, cacheHitPct: 0 };
+    const w7 = (u && u.windows && u.windows.last7d) || { turns: 0, delegations: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, totalTokens: 0, estimatedUsd: 0, cacheHitPct: 0 };
+    const wall = (u && u.windows && u.windows.allTime) || { turns: 0, delegations: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, totalTokens: 0, estimatedUsd: 0, cacheHitPct: 0 };
+    const heavy = (u && Array.isArray(u.heavyThreads) ? u.heavyThreads : []);
+
+    const nodes = [];
+
+    // Optional authoritative spend-cap banner from Layer 3 guardrails.spendCapStatusUrl
+    if (sc && sc.configured && sc.available) {
+      const contact = sc.itContactEmail || supportEmail;
+      const contactSuffix = contact ? ' (' + contact + ')' : '';
+      const modeNote = sc.mode === 'enforce' ? 'blocking is on' : 'monitor mode';
+      if (sc.severity === 'capped' || sc.percent >= 100 || sc.state === 'capped' || sc.state === 'cooldown') {
+        nodes.push(
+          el('div', { className: 'usage-banner danger', 'data-spend-cap-severity': 'capped', role: 'alert' }, [
+            el('strong', { text: 'Monthly cap reached - contact IT' + contactSuffix }),
+            el('div', {
+              className: 'muted',
+              text:
+                'Authoritative spend-cap service (' +
+                modeNote +
+                '): ' +
+                fmtUsdVal(sc.usd) +
+                ' of ' +
+                fmtUsdVal(sc.capUsd) +
+                ' (' +
+                sc.percent +
+                '%' +
+                (sc.month ? ' in ' + sc.month : '') +
+                ').',
+            }),
+          ])
+        );
+      } else if (sc.severity === 'warning' || sc.percent >= 80) {
+        nodes.push(
+          el('div', { className: 'usage-banner warn', 'data-spend-cap-severity': 'warning', role: 'status' }, [
+            el('strong', { text: 'Approaching monthly spend cap (' + sc.percent + '% of ' + fmtUsdVal(sc.capUsd) + ')' }),
+            el('div', {
+              className: 'muted',
+              text:
+                'Authoritative spend-cap service (' +
+                modeNote +
+                '): ' +
+                fmtUsdVal(sc.usd) +
+                ' of ' +
+                fmtUsdVal(sc.capUsd) +
+                '. Compact >150K threads or switch to Orchestrator mode.' +
+                (contact ? ' IT contact: ' + contact : ''),
+            }),
+          ])
+        );
+      } else {
+        nodes.push(
+          el('div', { className: 'card card-row', 'data-spend-cap-severity': 'ok' }, [
+            el('div', null, [
+              el('strong', { text: 'Authoritative Monthly Spend Cap' }),
+              el('div', {
+                className: 'muted',
+                text: fmtUsdVal(sc.usd) + ' of ' + fmtUsdVal(sc.capUsd) + ' (' + sc.percent + '% · ' + modeNote + ')',
+              }),
+            ]),
+            el('span', { className: 'pill pill-ok', text: sc.state || 'ok' }),
+          ])
+        );
+      }
+    }
+
+    nodes.push(
+      el('div', { className: 'card card-row' }, [
+        el('div', null, [
+          el('h3', { className: 'card-title', text: 'Usage & Hygiene (Local Transcript Scan)' }),
+          el('p', {
+            className: 'muted',
+            text: u
+              ? 'Scanned ' + (u.conversationsScanned || 0) + ' local transcript.jsonl files · zero BigQuery queries, zero /tmp writes.'
+              : 'Scanning local Antigravity transcript.jsonl history...',
+          }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-primary',
+          'data-cta': 'usage-rescan',
+          text: 'Rescan Local',
+          onClick: async () => {
+            await loadUsageHygiene(true);
+            UI.showToast('Rescanned local transcripts.');
+          },
+        }),
+      ])
+    );
+
+    nodes.push(
+      el('div', { className: 'usage-kpi-grid' }, [
+        el('div', { className: 'usage-kpi' }, [
+          el('div', { className: 'usage-kpi-label', text: '5-Hour Rolling Window' }),
+          el('div', { className: 'usage-kpi-val', text: fmtCompactTokens(w5.totalTokens) + ' tok' }),
+          el('div', {
+            className: 'muted',
+            text: fmtCompactTokens(w5.inputTokens) + ' in · ' + fmtCompactTokens(w5.cacheReadTokens) + ' cached · ' + fmtCompactTokens(w5.outputTokens) + ' out (' + w5.turns + ' turns)',
+          }),
+        ]),
+        el('div', { className: 'usage-kpi' }, [
+          el('div', { className: 'usage-kpi-label', text: 'Prompt Cache Hit %' }),
+          el('div', { className: 'usage-kpi-val', text: (w5.turns > 0 ? w5.cacheHitPct : wall.cacheHitPct) + '%' }),
+          el('div', { className: 'muted', text: '5h: ' + w5.cacheHitPct + '% · 7d: ' + w7.cacheHitPct + '% · All: ' + wall.cacheHitPct + '%' }),
+        ]),
+        el('div', { className: 'usage-kpi' }, [
+          el('div', { className: 'usage-kpi-label', text: 'Delegation Count' }),
+          el('div', { className: 'usage-kpi-val', text: String(w5.delegations) + ' (5h)' }),
+          el('div', { className: 'muted', text: '7d: ' + w7.delegations + ' · All local: ' + wall.delegations + ' subagent/swarm calls' }),
+        ]),
+        el('div', { className: 'usage-kpi' }, [
+          el('div', { className: 'usage-kpi-label', text: 'Local Transcript Estimate (not official billing)' }),
+          el('div', { className: 'usage-kpi-val', text: fmtUsdVal(w5.estimatedUsd) + ' (5h)' }),
+          el('div', { className: 'muted', text: '7d est: ' + fmtUsdVal(w7.estimatedUsd) + ' · Local Transcript Estimate (not official billing)' }),
+        ]),
+      ])
+    );
+
+    nodes.push(
+      el('div', { className: 'card card-row' }, [
+        el('div', null, [
+          el('h3', { className: 'card-title', text: 'Official Quota Bars: Model Selector -> View Usage' }),
+          el('p', {
+            className: 'muted',
+            text: 'Check live 5-hour and weekly quota bars under Model Selector -> View Usage in Antigravity Desktop (or /usage and /credits in agy CLI).',
+          }),
+        ]),
+        el('div', { className: 'header-actions' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn',
+            'data-cta': 'usage-full-report',
+            text: '/ob-token-usage',
+            onClick: () => UI.dispatchPrompt('/ob-token-usage Retrieve my exact Antigravity token consumption and render the interactive HTML report.', 'Token Usage'),
+          }),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-cta',
+            'data-cta': 'usage-open-simulator',
+            text: '/ob-token-simulator',
+            onClick: () => UI.dispatchPrompt('/ob-token-simulator Estimate monthly Gemini token costs for my team with tiered routing and caching.', 'Token Simulator'),
+          }),
+        ]),
+      ])
+    );
+
+    const heavyCardChildren = [
+      el('div', { className: 'card-row', style: { marginBottom: '6px' } }, [
+        el('div', null, [
+          el('h3', { className: 'card-title', text: 'Heavy Thread Alerts (>150K Peak Context)' }),
+          el('p', {
+            className: 'muted',
+            text: 'Long threads re-send 150K+ tokens on every turn. Use /compact or switch multi-step work to Orchestrator mode.',
+          }),
+        ]),
+        el('span', { className: heavy.length > 0 ? 'pill pill-rust' : 'pill pill-ok', text: heavy.length + ' heavy' }),
+      ]),
+    ];
+
+    if (heavy.length === 0) {
+      heavyCardChildren.push(
+        el('div', { className: 'heavy-thread-row' }, [
+          el('span', { className: 'muted', text: 'All scanned local conversations are under 150K peak context.' }),
+          el('div', { className: 'header-actions' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn',
+              'data-cta': 'usage-tip-compact',
+              text: 'Run /compact',
+              onClick: () => UI.dispatchPrompt('/compact Compact this conversation to cut per-turn context tokens while keeping open decisions and next steps.', 'Compact Context'),
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-cta',
+              'data-cta': 'usage-tip-orchestrator',
+              text: 'Orchestrator Tips',
+              onClick: () => UI.dispatchPrompt('/ob-orchestrator-guide Show how Orchestrator mode pairs a frontier planner with fast Hydrogen execution to stretch quota.', 'Orchestrator Tips'),
+            }),
+          ]),
+        ])
+      );
+    } else {
+      heavy.forEach((th) => {
+        heavyCardChildren.push(
+          el('div', { className: 'heavy-thread-row' }, [
+            el('div', null, [
+              el('strong', { text: (th.shortId || th.convId.slice(0, 8)) + '... · Peak ' + fmtCompactTokens(th.peakContextTokens) + ' ctx' }),
+              el('div', {
+                className: 'muted',
+                text: (th.previewPrompt || 'Conversation session') + ' (' + th.turns + ' turns · ' + fmtCompactTokens(th.totalTokens) + ' total)',
+              }),
+            ]),
+            el('div', { className: 'header-actions' }, [
+              el('button', {
+                type: 'button',
+                className: 'btn',
+                'data-cta': 'usage-compact-' + (th.shortId || 'thread'),
+                text: '/compact',
+                onClick: () => UI.dispatchPrompt('/compact Compact this conversation to reduce >150K peak context while preserving open decisions and next steps.', 'Compact Thread'),
+              }),
+              el('button', {
+                type: 'button',
+                className: 'btn btn-cta',
+                'data-cta': 'usage-orch-' + (th.shortId || 'thread'),
+                text: 'Orchestrator Tip',
+                onClick: () => UI.dispatchPrompt('/ob-orchestrator-guide Show how to split this heavy thread and use Orchestrator mode to lower token burn.', 'Orchestrator Tip'),
+              }),
+            ]),
+          ])
+        );
+      });
+    }
+
+    nodes.push(el('div', { className: 'card' }, heavyCardChildren));
+    viewRoot.replaceChildren(...nodes);
   }
 
   function renderBulletins() {
@@ -724,6 +981,7 @@
     else if (activeTab === 'actions') renderActions();
     else if (activeTab === 'initiatives') renderInitiatives();
     else if (activeTab === 'stakeholders') renderStakeholders();
+    else if (activeTab === 'usage') renderUsageHygiene();
     else if (activeTab === 'bulletins') renderBulletins();
     renderShareModal();
   }
@@ -732,6 +990,9 @@
     btn.addEventListener('click', () => {
       if (VALID_TABS.has(btn.dataset.tab)) {
         activeTab = btn.dataset.tab;
+        if (activeTab === 'usage' && !usageData) {
+          loadUsageHygiene(false);
+        }
         render();
       }
     });

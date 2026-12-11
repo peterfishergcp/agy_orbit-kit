@@ -1,7 +1,7 @@
 {
   "name": "orbit-admin",
   "displayName": "Orbit Admin Center",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Privileged Layer 2 IT Admin plugin and sidecar: project switcher, 10 dry-run-first playbooks (including server-side per-user spend caps for reseller-billed projects), 5 live telemetry dashboards, Wave 4 Sandbox Fleet visibility & gated Wake/Park controls, 6-control security drift matrix, floor-first tokenomics estimator & Firestore User Caps telemetry, Tier B Hub control plane, and Layer 3 agency-config.json editor.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
