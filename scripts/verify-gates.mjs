@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.3.1';
-const EXPECTED_TAG = 'orbit-v1.3.1';
+const EXPECTED_VERSION = '1.4.0';
+const EXPECTED_TAG = 'orbit-v1.4.0';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -249,7 +249,7 @@ gate('G06', 'Brand & namespace isolation (zero WV or legacy agy-* leaks)', () =>
   return '0 namespace/brand collisions';
 });
 
-// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 56 skills, 0 .disabled
+// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 57 skills, 0 .disabled
 gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () => {
   const disabled = allRepoFiles.filter((f) => f.endsWith('.disabled'));
   if (disabled.length > 0) throw new Error(`Found .disabled files: ${disabled.join(', ')}`);
@@ -287,10 +287,10 @@ gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () =
       throw new Error(`Invalid sidecar.json in ${sc.dir}`);
     }
   }
-  if (PLUGIN_DIRS.length !== 9 || skillCount !== 56) {
-    throw new Error(`Expected 9 plugins and 56 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
+  if (PLUGIN_DIRS.length !== 9 || skillCount !== 57) {
+    throw new Error(`Expected 9 plugins and 57 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
   }
-  return '9 plugins, 4 sidecars, 56 skills verified (0 .disabled)';
+  return '9 plugins, 4 sidecars, 57 skills verified (0 .disabled)';
 });
 
 // G08: node --check syntax validation on every .js and .mjs file
@@ -436,7 +436,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
       openCount: 0,
       initiatives: [],
       contacts: [],
-      skillCount: 56,
+      skillCount: 57,
       skills: [
         { slug: 'ob-sheets-pro', command: '/ob-sheets-pro', description: 'Audit spreadsheets', plugin: 'orbit-design', layer: 'layer1', enabled: true, isNew: true },
         { slug: 'ob-port-prototype', command: '/ob-port-prototype', description: 'Port prototypes', plugin: 'orbit-cloud', layer: 'layer1', enabled: true, isNew: true },
@@ -480,7 +480,24 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
         const method = ((opts && opts.method) || 'GET').toUpperCase();
         if (method === 'POST') events.apiPost++;
         let payload = mockState();
-        if (String(url).includes('/api/deliverable/read')) {
+        if (String(url).includes('/api/usage/hygiene')) {
+          payload = {
+            ok: true,
+            usage: {
+              generatedAt: '2026-12-11T16:00:00Z',
+              conversationsScanned: 2,
+              heavyThresholdTokens: 150000,
+              estimateLabel: 'Local Transcript Estimate (not official billing)',
+              windows: {
+                last5h: { turns: 4, delegations: 1, inputTokens: 20000, cacheReadTokens: 80000, outputTokens: 2000, totalTokens: 102000, estimatedUsd: 0.03, cacheHitPct: 80.0 },
+                last7d: { turns: 10, delegations: 2, inputTokens: 50000, cacheReadTokens: 200000, outputTokens: 5000, totalTokens: 255000, estimatedUsd: 0.07, cacheHitPct: 80.0 },
+                allTime: { turns: 10, delegations: 2, inputTokens: 50000, cacheReadTokens: 200000, outputTokens: 5000, totalTokens: 255000, estimatedUsd: 0.07, cacheHitPct: 80.0 },
+              },
+              heavyThreads: [],
+            },
+            spendCap: { configured: false, available: false },
+          };
+        } else if (String(url).includes('/api/deliverable/read')) {
           payload = { ok: true, name: 'sample.html', html: '<html><body>ok</body></html>' };
         } else if (String(url).includes('/api/save-download')) {
           events.saveDownload = (events.saveDownload || 0) + 1;
@@ -778,6 +795,12 @@ await gate('G11', 'catalog-manifest.json & dist/*.zip SHA-256 integrity', () => 
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'catalog-manifest.json'), 'utf-8'));
   if (manifest.releaseTag !== EXPECTED_TAG) throw new Error(`Expected releaseTag ${EXPECTED_TAG}`);
   if (manifest.bundles.length !== 4) throw new Error('Expected 4 modular bundles in dist/');
+  const sumsPath = path.join(REPO_ROOT, 'dist', 'SHA256SUMS.txt');
+  if (!fs.existsSync(sumsPath)) throw new Error('Missing dist/SHA256SUMS.txt');
+  const sumsLines = fs.readFileSync(sumsPath, 'utf-8').trim().split(/\r?\n/).filter(Boolean);
+  if (sumsLines.length !== manifest.bundles.length) {
+    throw new Error(`Expected ${manifest.bundles.length} lines in dist/SHA256SUMS.txt, got ${sumsLines.length}`);
+  }
   for (const b of manifest.bundles) {
     const zp = path.join(REPO_ROOT, b.file);
     const sp = `${zp}.sha256`;
@@ -785,6 +808,9 @@ await gate('G11', 'catalog-manifest.json & dist/*.zip SHA-256 integrity', () => 
     const actual = crypto.createHash('sha256').update(fs.readFileSync(zp)).digest('hex');
     const sidecarHash = fs.readFileSync(sp, 'utf-8').trim().split(/\s+/)[0];
     if (actual !== b.sha256 || actual !== sidecarHash) throw new Error(`Digest mismatch for ${b.file}`);
+    if (!sumsLines.includes(`${actual}  ${path.basename(b.file)}`)) {
+      throw new Error(`dist/SHA256SUMS.txt missing verified entry for ${path.basename(b.file)}`);
+    }
   }
   // Confirm shared files match canonical layer1-core/shared copies across all 4 sidecars
   const sharedDir = path.join(REPO_ROOT, 'layer1-core', 'shared');

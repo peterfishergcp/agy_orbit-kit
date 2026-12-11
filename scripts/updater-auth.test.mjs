@@ -116,7 +116,7 @@ test('resolveGitHubToken returns empty string cleanly when no env var and gh is 
 
 test('Authorization: Bearer header is sent ONLY to https://raw.githubusercontent.com and NEVER to mirror or other hosts', () => {
   assert.deepEqual(
-    buildGitHubRawHeaders('https://raw.githubusercontent.com/org/repo/orbit-v1.3.1/catalog-manifest.json', FAKE_TOKEN),
+    buildGitHubRawHeaders('https://raw.githubusercontent.com/org/repo/orbit-v1.4.0/catalog-manifest.json', FAKE_TOKEN),
     { Authorization: `Bearer ${FAKE_TOKEN}` }
   );
 
@@ -128,7 +128,7 @@ test('Authorization: Bearer header is sent ONLY to https://raw.githubusercontent
   assert.deepEqual(buildGitHubRawHeaders('https://raw.githubusercontent.com/org/repo/file', ''), {});
 
   // Mirror mode (--release-base-url) forces isGitHubRaw=false -> empty headers and empty authHost
-  const mirrorOpts = buildManagedFetchOptions('https://mirror.agency.gov/orbit/orbit-v1.3.1/catalog-manifest.json', {
+  const mirrorOpts = buildManagedFetchOptions('https://mirror.agency.gov/orbit/orbit-v1.4.0/catalog-manifest.json', {
     isGitHubRaw: false,
     token: FAKE_TOKEN,
     allowedHosts: new Set(['mirror.agency.gov']),
@@ -139,7 +139,7 @@ test('Authorization: Bearer header is sent ONLY to https://raw.githubusercontent
 
 test('httpsGetBuffer sends Authorization only to matching authHost and strips it on mirror hosts', async () => {
   const mockRaw = createMockHttps(() => ({ statusCode: 200, body: '{"ok":true}' }));
-  const buf1 = await httpsGetBuffer('https://raw.githubusercontent.com/org/repo/orbit-v1.3.1/catalog-manifest.json', {
+  const buf1 = await httpsGetBuffer('https://raw.githubusercontent.com/org/repo/orbit-v1.4.0/catalog-manifest.json', {
     allowedHosts: new Set(['raw.githubusercontent.com']),
     headers: { Authorization: `Bearer ${FAKE_TOKEN}`, 'X-Orbit-Test': '1' },
     authHost: 'raw.githubusercontent.com',
@@ -152,7 +152,7 @@ test('httpsGetBuffer sends Authorization only to matching authHost and strips it
 
   // Even if caller passes Authorization alongside authHost='raw.githubusercontent.com', mirror host never receives it
   const mockMirror = createMockHttps(() => ({ statusCode: 200, body: '{"mirror":true}' }));
-  const buf2 = await httpsGetBuffer('https://mirror.agency.gov/orbit/orbit-v1.3.1/catalog-manifest.json', {
+  const buf2 = await httpsGetBuffer('https://mirror.agency.gov/orbit/orbit-v1.4.0/catalog-manifest.json', {
     allowedHosts: new Set(['mirror.agency.gov']),
     headers: {
       Authorization: `Bearer ${FAKE_TOKEN}`,
@@ -182,7 +182,7 @@ test('httpsGetBuffer drops Authorization, Proxy-Authorization, and Cookie on cro
     return { statusCode: 200, body: 'redirect-payload' };
   });
 
-  const buf = await httpsGetBuffer('https://raw.githubusercontent.com/org/repo/orbit-v1.3.1/file.txt', {
+  const buf = await httpsGetBuffer('https://raw.githubusercontent.com/org/repo/orbit-v1.4.0/file.txt', {
     allowedHosts: new Set(['raw.githubusercontent.com', 'objects.githubusercontent.com']),
     headers: {
       Authorization: `Bearer ${FAKE_TOKEN}`,
@@ -216,7 +216,7 @@ test('stripSensitiveHeaders removes auth/cookie headers case-insensitively', () 
 });
 
 test('formatSyncFetchError appends one-line sign-in hint on 404 without token, and never prints token', () => {
-  const err404 = Object.assign(new Error('HTTP 404 fetching raw.githubusercontent.com/org/repo/orbit-v1.3.1/catalog-manifest.json'), {
+  const err404 = Object.assign(new Error('HTTP 404 fetching raw.githubusercontent.com/org/repo/orbit-v1.4.0/catalog-manifest.json'), {
     statusCode: 404,
     hostname: 'raw.githubusercontent.com',
   });

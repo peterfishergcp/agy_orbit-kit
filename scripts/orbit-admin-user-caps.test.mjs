@@ -141,7 +141,7 @@ async function mountOrbitAdminTokenomics(dashboardPayload) {
 
   const rootEl = new FakeNode('html');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  const suiteVersion = verMatch ? verMatch[1] : '1.3.1';
+  const suiteVersion = verMatch ? verMatch[1] : '1.4.0';
   rootEl.setAttribute('data-version', suiteVersion);
   const body = new FakeNode('body');
   rootEl.appendChild(body);

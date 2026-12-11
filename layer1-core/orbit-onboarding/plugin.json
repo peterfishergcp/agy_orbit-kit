@@ -1,7 +1,7 @@
 {
   "name": "orbit-onboarding",
   "displayName": "Orbit Skills & Onboarding",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Interactive onboarding, displayable Orbit Skills catalog sidecar, daily kickoff brief, inbox triage, authentic voice drafting, model/orchestrator guides, and token usage reporting.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",

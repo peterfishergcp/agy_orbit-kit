@@ -31,7 +31,7 @@
 
   const FRAMEWORKS = ['FedRAMP-Moderate', 'FedRAMP-High', 'CJIS', 'HIPAA', 'FERPA', 'IRS-1075', 'StateRAMP', 'SOC2'];
   const PACK_OPTIONS = [
-    { id: 'orbit-pack-gov', label: 'Government Services Pack (10 skills)', desc: 'FOIA discovery & redaction, 2 CFR Part 200 expense checks, procurement/RFP review, policy audits, plain-language notices.' },
+    { id: 'orbit-pack-gov', label: 'Government Services Pack (11 skills)', desc: 'FOIA discovery & redaction, 2 CFR Part 200 expense checks, procurement/RFP review, policy audits, plain-language notices, and clean-room token simulation.' },
     { id: 'orbit-pack-higher-ed', label: 'Higher Education Pack (2 skills)', desc: 'NSF/NIH grant proposal compliance checks and WCAG 2.1 AA / ADA Title II syllabus accessibility audits.' },
   ];
 
@@ -84,7 +84,7 @@
         }
       ),
       packs: Object.assign(
-        { releaseTag: 'orbit-v1.3.1', upstreamRepo: 'peterfishergcp/agy_orbit-kit', releaseBaseUrl: '', verticalPacks: ['orbit-pack-gov'], adminEnabled: false, recommendedCompanionPlugins: ['google-cloud-developer'] },
+        { releaseTag: 'orbit-v1.4.0', upstreamRepo: 'peterfishergcp/agy_orbit-kit', releaseBaseUrl: '', verticalPacks: ['orbit-pack-gov'], adminEnabled: false, recommendedCompanionPlugins: ['google-cloud-developer'] },
         c.packs || {},
         {
           verticalPacks: Array.isArray(c.packs && c.packs.verticalPacks) ? [...c.packs.verticalPacks] : ['orbit-pack-gov'],
@@ -94,7 +94,7 @@
       bulletins: Object.assign({ enabled: true, cadence: 'MWF', feedUrl: '' }, c.bulletins || {}),
       skillSharing: Object.assign({ mode: 'local-export', requireAdminApproval: true, gitRepo: '', gitBranch: 'main', skillsPath: 'approved-skills', submissionUrl: '' }, c.skillSharing || {}, { requireAdminApproval: true }),
       enterpriseHub: Object.assign({ enabled: false, hubBaseUrl: '', callerServiceAccount: '', catalogMirrorUrl: '', groundingDatastores: [] }, c.enterpriseHub || {}),
-      guardrails: Object.assign({ allow3pModels: false, monthlyCloudFloorUsd: 1500, perUserSoftCapUsd: 30, requireDryRunConfirm: true }, c.guardrails || {}),
+      guardrails: Object.assign({ allow3pModels: false, monthlyCloudFloorUsd: 1500, perUserSoftCapUsd: 30, requireDryRunConfirm: true, spendCapStatusUrl: '' }, c.guardrails || {}),
     };
   }
 
@@ -260,12 +260,13 @@
       return el('div', null, [
         field('Optional Layer 2 Vertical Packs', 'Layer 1 Core (34 builder skills) is always included.', el('div', { className: 'wiz-stack' }, packChecks)),
         el('div', { className: 'wiz-grid' }, [
-          field('Pinned Release Tag (Pilot / Fleet Ring)', 'Bump this tag in MDM (e.g. Pilot ring first -> Fleet) to upgrade laptops cleanly.', textInput(draft.packs.releaseTag, 'orbit-v1.3.1', (v) => { draft.packs.releaseTag = v.trim(); })),
+          field('Pinned Release Tag (Pilot / Fleet Ring)', 'Bump this tag in MDM (e.g. Pilot ring first -> Fleet) to upgrade laptops cleanly.', textInput(draft.packs.releaseTag, 'orbit-v1.4.0', (v) => { draft.packs.releaseTag = v.trim(); })),
           field('Upstream Orbit Kit Repo (owner/repo)', 'Default upstream GitHub repo for /ob-update SHA-256 sync (e.g. peterfishergcp/agy_orbit-kit).', textInput(draft.packs.upstreamRepo, 'peterfishergcp/agy_orbit-kit', (v) => { draft.packs.upstreamRepo = v.trim(); })),
-          field('Optional Internal Release Mirror URL (HTTPS)', 'Overrides raw.githubusercontent.com for firewalled agencies mirroring tagged releases internally.', textInput(draft.packs.releaseBaseUrl, 'https://artifacts.agency.example.gov/orbit-kit/orbit-v1.3.1', (v) => { draft.packs.releaseBaseUrl = v.trim(); })),
+          field('Optional Internal Release Mirror URL (HTTPS)', 'Overrides raw.githubusercontent.com for firewalled agencies mirroring tagged releases internally.', textInput(draft.packs.releaseBaseUrl, 'https://artifacts.agency.example.gov/orbit-kit/orbit-v1.4.0', (v) => { draft.packs.releaseBaseUrl = v.trim(); })),
           field('Bulletin Cadence', 'Display-only tips shown in Orbit Hub (zero executable remote prompts).', cadSel),
           field('Optional Bulletin HTTPS Feed URL', 'Leave blank to use mirror mwf-bulletin.json or bundled offline M-W-F schedule.', textInput(draft.bulletins.feedUrl, 'https://raw.githubusercontent.com/.../mwf-bulletin.json', (v) => { draft.bulletins.feedUrl = v.trim(); })),
           field('Monthly Cloud Floor ($ USD)', 'Used by the Orbit Admin Tokenomics estimator.', textInput(String(draft.guardrails.monthlyCloudFloorUsd), '1500', (v) => { draft.guardrails.monthlyCloudFloorUsd = Math.max(0, Number(v) || 0); })),
+          field('Optional Spend-Cap Status URL (HTTPS /me)', 'Read-only IAP endpoint for Orbit Hub Usage & Hygiene amber/red cap banners (leave blank if unused).', textInput(draft.guardrails.spendCapStatusUrl || '', 'https://spend-cap.agency.example.gov/me', (v) => { draft.guardrails.spendCapStatusUrl = v.trim(); })),
         ]),
         el('div', { className: 'wiz-stack' }, [
           el('label', { className: 'wiz-switch-row' }, [

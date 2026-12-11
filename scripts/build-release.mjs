@@ -17,7 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const SHARED_DIR = path.join(REPO_ROOT, 'layer1-core', 'shared');
 const BULLETIN_FILE = path.join(REPO_ROOT, 'bulletins', 'mwf-bulletin.json');
 const DIST_DIR = path.join(REPO_ROOT, 'dist');
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const RELEASE_TAG = `orbit-v${VERSION}`;
 
 const SIDECAR_DIRS = [
@@ -227,7 +227,10 @@ function main() {
   };
 
   fs.writeFileSync(path.join(REPO_ROOT, 'catalog-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
-  console.log(`Wrote catalog-manifest.json (${manifest.pluginCount} plugins, ${manifest.skillCount} skills).`);
+  const sha256SumsText =
+    manifestBundles.map((b) => `${b.sha256}  ${path.basename(b.file)}`).join('\n') + '\n';
+  fs.writeFileSync(path.join(DIST_DIR, 'SHA256SUMS.txt'), sha256SumsText, 'utf-8');
+  console.log(`Wrote catalog-manifest.json (${manifest.pluginCount} plugins, ${manifest.skillCount} skills) and dist/SHA256SUMS.txt.`);
 }
 
 main();
