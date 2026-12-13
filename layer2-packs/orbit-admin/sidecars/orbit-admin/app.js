@@ -88,6 +88,7 @@
   let dashSub = 'adoption';
   let selectedDay = null;
   let activeProject = '';
+  let configSubTab = 'agency';
   let hubChecklistOpen = true;
   let drawerPlaybook = null;
   let drawerPrompt = '';
@@ -376,7 +377,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.4.1');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.0');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -585,7 +586,7 @@
     const pbAccents = ['blue', 'red', 'green', 'amber'];
     const cards = (state.playbooks || []).map((pb, idx) => {
       const accent =
-        pb.slug.includes('iam') || pb.slug.includes('wif') || pb.slug.includes('spend-cap')
+        pb.slug.includes('iam') || pb.slug.includes('wif') || pb.slug.includes('spend-cap') || pb.slug.includes('mdm')
           ? 'red'
           : pb.slug.includes('adoption') || pb.slug.includes('model')
             ? 'blue'
@@ -3146,7 +3147,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.4.1') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.0') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -3245,7 +3246,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.4.1' }),
+                    el('td', { text: s.version || '1.5.0' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3457,7 +3458,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.4.1';
+    const localSuiteVer = (state && state.suiteVersion) || '1.5.0';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3471,7 +3472,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.4.1') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.0') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
@@ -3568,6 +3569,66 @@
   }
 
   function renderConfigurations() {
+    const subNav = el('div', { className: 'chip-row', style: { marginBottom: '12px' } }, [
+      el('button', {
+        type: 'button',
+        className: 'btn' + (configSubTab === 'agency' ? ' btn-primary' : ''),
+        'data-cta': 'config-subtab-agency',
+        text: 'Layer 3 Agency Config (agency-config.json)',
+        onClick: () => {
+          configSubTab = 'agency';
+          render();
+        },
+      }),
+      el('button', {
+        type: 'button',
+        className: 'btn' + (configSubTab === 'mdm' ? ' btn-primary' : ''),
+        'data-cta': 'config-subtab-mdm',
+        text: 'Antigravity MDM (admin_settings.json)',
+        onClick: () => {
+          configSubTab = 'mdm';
+          render();
+        },
+      }),
+    ]);
+
+    if (configSubTab === 'mdm') {
+      if (window.OrbitMdmSettings) {
+        const mdmNodes = window.OrbitMdmSettings.render({
+          state,
+          activeProject,
+          brandInfo,
+          rerender: render,
+        });
+        viewRoot.replaceChildren(subNav, ...mdmNodes);
+        return;
+      }
+      viewRoot.replaceChildren(
+        subNav,
+        el('div', { className: 'card card-row' }, [
+          el('div', null, [
+            el('h3', { className: 'card-title', text: 'Restart Orbit Admin to Load the Antigravity MDM Builder' }),
+            el('p', {
+              className: 'muted',
+              text: 'The updated plugin files are installed on disk, but the running Orbit Admin sidecar process has not restarted yet to serve mdm_settings_ui.js. Restart the orbit-admin sidecar and click Refresh.',
+            }),
+          ]),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-cta',
+            'data-cta': 'mdm-chat-fallback',
+            text: 'Run /ob-admin-mdm-policy \u2192',
+            onClick: () =>
+              UI.dispatchPrompt(
+                '/ob-admin-mdm-policy Check read-only whether any OS admin_settings.json exists and walk me through a safe pilot plan.',
+                'Antigravity MDM Policy'
+              ),
+          }),
+        ])
+      );
+      return;
+    }
+
     if (window.OrbitConfigWizard) {
       const nodes = window.OrbitConfigWizard.render({
         state,
@@ -3575,10 +3636,11 @@
         rerender: render,
         onSave: saveAgencyConfig,
       });
-      viewRoot.replaceChildren(...nodes);
+      viewRoot.replaceChildren(subNav, ...nodes);
       return;
     }
     viewRoot.replaceChildren(
+      subNav,
       el('div', { className: 'card card-row' }, [
         el('div', null, [
           el('h3', { className: 'card-title', text: 'Restart Orbit Admin to Load the Configurations Wizard' }),

@@ -186,6 +186,29 @@ EOF
 systemctl daemon-reload
 systemctl enable --now orbit-idle-watchdog.timer
 
+# 5. Optional Antigravity GA MDM admin_settings.json (installed ONLY when orbit-admin-settings metadata is supplied)
+MDM_JSON="$(curl -fsS -H "Metadata-Flavor: Google" \
+  "http://metadata.google.internal/computeMetadata/v1/instance/attributes/orbit-admin-settings" 2>/dev/null || true)"
+if [ -n "$MDM_JSON" ]; then
+  MDM_DIR="/etc/antigravity"
+  MDM_FILE="${MDM_DIR}/admin_settings.json"
+  if [ -L "$MDM_DIR" ] || [ -L "$MDM_FILE" ]; then
+    echo "[orbit-sandbox] ERROR: Refusing symlink at ${MDM_FILE}" >&2
+    exit 1
+  fi
+  if printf '%s' "$MDM_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    install -d -m 0755 -o root -g root "$MDM_DIR"
+    MDM_TMP="${MDM_FILE}.tmp.$$"
+    printf '%s\n' "$MDM_JSON" > "$MDM_TMP"
+    chown root:root "$MDM_TMP"
+    chmod 0644 "$MDM_TMP"
+    mv -f "$MDM_TMP" "$MDM_FILE"
+    echo "[orbit-sandbox] Installed validated root-owned 0644 ${MDM_FILE}"
+  else
+    echo "[orbit-sandbox] WARNING: Ignoring invalid JSON in orbit-admin-settings metadata (fail-closed protection)." >&2
+  fi
+fi
+
 date -u +%Y-%m-%dT%H:%M:%SZ > "$READY_MARKER"
 chmod 0644 "$READY_MARKER"
 echo "[orbit-sandbox] Bootstrap complete at $(cat "$READY_MARKER")"

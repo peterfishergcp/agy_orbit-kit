@@ -23,6 +23,8 @@ bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh \
   --zone us-east4-a
 ```
 
+*(Optional: pass `--admin-settings mdm-templates/antigravity-mdm/admin_settings.enterprise.example.json` to validate and install a root-owned `0644` `/etc/antigravity/admin_settings.json` MDM pre-login policy inside the sandbox VM. Off by default; dry-run prints the exact rollback command to remove it.)*
+
 ### Step 2: Deploy the Isolated Cloud Sandbox
 
 ```bash

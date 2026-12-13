@@ -66,6 +66,9 @@ jobs:
       - name: Run sidecar auth & Shielded VM integrity unit tests
         run: node --test scripts/orbit-sidecar-integrity.test.mjs
 
+      - name: Run Antigravity MDM admin_settings builder & sandbox dry-run tests
+        run: node --test scripts/orbit-admin-mdm-settings.test.mjs
+
       - name: Run bundled spend-cap service unit tests
         run: node --test layer2-packs/orbit-admin/skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs
 

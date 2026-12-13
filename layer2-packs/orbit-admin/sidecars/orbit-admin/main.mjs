@@ -93,7 +93,7 @@ function jsonError(status, error, extra = {}) {
 }
 
 const app = new SidecarApp();
-app.page('/', () => buildInlinedSidecarHtml(__dirname, ['sidecar_common.js', 'config_wizard_ui.js', 'app.js']));
+app.page('/', () => buildInlinedSidecarHtml(__dirname, ['sidecar_common.js', 'config_wizard_ui.js', 'mdm_settings_ui.js', 'app.js']));
 app.api('/styles.css', () => new Response(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8'), { contentType: 'text/css; charset=utf-8' }), 'GET');
 app.api('/api/state', () => buildState(), 'GET');
 

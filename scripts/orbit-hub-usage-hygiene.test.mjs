@@ -176,7 +176,7 @@ function createHubDomHarness(usagePayload) {
 
   const rootEl = new FakeNode('html');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  rootEl.setAttribute('data-version', verMatch ? verMatch[1] : '1.4.1');
+  rootEl.setAttribute('data-version', verMatch ? verMatch[1] : '1.5.0');
   const body = new FakeNode('body');
   rootEl.appendChild(body);
   const byId = new Map();
@@ -217,7 +217,7 @@ function createHubDomHarness(usagePayload) {
             suiteVersion: rootEl.getAttribute('data-version'),
             agency: { config: { org: { displayName: 'State DOT', shortPrefix: 'StateDOT', supportContact: 'it@dot.gov' }, brand: { primaryHex: '#053254', goldHex: '#D5A245', rustHex: '#C1452C', surfaceHex: '#F4F6F8' }, bulletins: { enabled: false }, guardrails: {} }, source: 'user-config' },
             bulletin: { feed: { items: [] }, source: 'bundled' },
-            actionItems: [], openCount: 0, initiatives: [], contacts: [], skillCount: 57, skillsList: [], checklist: { completed: [], dismissed: false },
+            actionItems: [], openCount: 0, initiatives: [], contacts: [], skillCount: 58, skillsList: [], checklist: { completed: [], dismissed: false },
           };
       return {
         then(cb) {
