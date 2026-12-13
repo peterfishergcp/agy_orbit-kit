@@ -37,6 +37,17 @@
   ]);
 
   // Remote M-W-F bulletins can NEVER inject prompt text. Local starter prompts live strictly here.
+  const SLASH_COMMAND_PROMPTS = Object.freeze({
+    '/grill-me': '/grill-me Help me plan my next task one focused question at a time.',
+    '/plan': '/plan Break down my next task into clear, reviewable steps before making changes.',
+    '/learn': '/learn Review our recent session corrections and propose a reusable rule or skill update.',
+    '/btw': '/btw ',
+    '/compact': '/compact',
+    '/automation': '/automation Help me design or review a scheduled background automation.',
+    '/generative_ui': '/generative_ui Build an interactive visual explanation or comparison for my current topic.',
+    '/review-agent': '/review-agent Review my recent local changes for bugs, security gaps, and regressions.',
+  });
+
   const LOCAL_STARTER_PROMPTS = Object.freeze({
     'ob-sheets-pro': '/ob-sheets-pro Audit my spreadsheet for broken formulas, hardcoded overrides, and double-counting, or help me build a 4-tab agency budget model.',
     'ob-port-prototype': '/ob-port-prototype Inspect my exported prototype folder, extract its PRD and data schema, and generate a secure Stage 1 preview.',
@@ -330,6 +341,57 @@
     } catch {}
   }
 
+  function toLocalIsoDate(d) {
+    const isDateLike =
+      d &&
+      typeof d === 'object' &&
+      typeof d.getTime === 'function' &&
+      typeof d.getFullYear === 'function' &&
+      typeof d.getMonth === 'function' &&
+      typeof d.getDate === 'function' &&
+      !Number.isNaN(d.getTime());
+    const dt = isDateLike ? d : new Date();
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function mondayWeekKey(isoDate) {
+    const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+    const dow = (dt.getDay() + 6) % 7; // Monday = 0 .. Sunday = 6
+    dt.setDate(dt.getDate() - dow);
+    return toLocalIsoDate(dt);
+  }
+
+  function resolveAutoActiveBulletin(feed, nowDate = new Date()) {
+    const todayLocalIso = toLocalIsoDate(nowDate);
+    if (!feed || !Array.isArray(feed.items) || feed.items.length === 0) {
+      return { active: null, weekItems: [], weekKey: '', todayLocalIso };
+    }
+    const dated = feed.items
+      .filter((i) => i && typeof i.publishDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.publishDate))
+      .slice()
+      .sort((a, b) => a.publishDate.localeCompare(b.publishDate));
+
+    let active = null;
+    if (dated.length > 0) {
+      const eligible = dated.filter((i) => i.publishDate <= todayLocalIso);
+      active = eligible.length > 0 ? eligible[eligible.length - 1] : dated[0];
+    } else {
+      active = feed.items.find((i) => i.id === feed.activeId) || feed.items[0];
+    }
+
+    const weekKey = active && active.publishDate ? mondayWeekKey(active.publishDate) : '';
+    const weekItems = weekKey
+      ? dated.filter((i) => mondayWeekKey(i.publishDate) === weekKey)
+      : feed.items.slice();
+
+    return { active, weekItems, weekKey, todayLocalIso };
+  }
+
   function triggerBulletinCta(item) {
     if (!item) return;
     if (item.category === 'setup-tip' && item.docsUrl) {
@@ -344,7 +406,8 @@
       return;
     }
     if (item.slashCommand && ALLOWED_SLASH.has(item.slashCommand)) {
-      dispatchPrompt(item.slashCommand + ' Help me plan my next task one focused question at a time.', item.title);
+      const cmdPrompt = SLASH_COMMAND_PROMPTS[item.slashCommand] || item.slashCommand;
+      dispatchPrompt(cmdPrompt, item.title);
       return;
     }
     if (item.docsUrl) {
@@ -354,17 +417,24 @@
     showToast(item.title);
   }
 
-  function buildBulletinBanner(feed, selectedDay, onSelectDay, onChange) {
+  function buildBulletinBanner(feed, selectedDay, onSelectDay, onChange, nowDate) {
     if (!feed || !Array.isArray(feed.items) || feed.items.length === 0) return null;
+    const resolved = resolveAutoActiveBulletin(feed, nowDate);
+    if (!resolved.active) return null;
+    const cohort = resolved.weekItems.length > 0 ? resolved.weekItems : feed.items;
     const dismissed = getDismissedSet();
-    const active =
-      (selectedDay && feed.items.find((i) => i.daySlot === selectedDay)) ||
-      feed.items.find((i) => i.id === feed.activeId && !dismissed.has(i.id)) ||
-      feed.items.find((i) => !dismissed.has(i.id));
+
+    let active = null;
+    if (selectedDay) {
+      active = cohort.find((i) => i.daySlot === selectedDay) || feed.items.find((i) => i.daySlot === selectedDay) || null;
+    } else {
+      if (dismissed.has(resolved.active.id)) return null;
+      active = resolved.active;
+    }
     if (!active) return null;
 
     const dayPills = ['MON', 'WED', 'FRI'].map((d) => {
-      const match = feed.items.find((i) => i.daySlot === d);
+      const match = cohort.find((i) => i.daySlot === d);
       if (!match) return null;
       return el('button', {
         type: 'button',
@@ -757,8 +827,10 @@
     getDismissedSet,
     dismissBulletin,
     clearDismissedBulletins,
+    resolveAutoActiveBulletin,
     triggerBulletinCta,
     buildBulletinBanner,
     LOCAL_STARTER_PROMPTS,
+    SLASH_COMMAND_PROMPTS,
   };
 })();
