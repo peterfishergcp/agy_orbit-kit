@@ -3,7 +3,7 @@
 ## Wave 1 - Standalone Local & Tier A MDM Rollout (`orbit-v1.5.0`)
 - Layer 1 Core (`orbit-layer1-core.zip`, 6 plugins, 34 skills) + selectable Layer 2 packs (`gov`, `higher-ed`, `admin`).
 - Layer 3 `agency-config.json` deployed read-only via Microsoft Intune, Windows GPO, or macOS Jamf.
-- Bundled offline display-only M-W-F enablement schedule with automatic local-date advancement (Monday `/ob-slides`, Wednesday `/learn`, Friday Budget & Audit recipe).
+- Bundled offline display-only 3-week M-W-F enablement schedule (Dec 14, 2026 through Jan 1, 2027) with automatic local-date advancement across holiday drops.
 - Local 12-gate deterministic CI workflow (`.github/workflows/verify-release.yml`).
 
 ## Wave 2 - Hosted Pinned Releases & Incremental Sync

@@ -56,6 +56,8 @@
     'ob-slides': '/ob-slides Create a responsive 16:9 HTML presentation deck preview.',
     'ob-doc-design': '/ob-doc-design Create a print-ready 1-page stakeholder flyer or executive memo preview.',
     'ob-daily-brief': '/ob-daily-brief Build my concise morning kickoff brief from ~/.gemini/antigravity/plugin_data/orbit-kit/memory/.',
+    'ob-weekly-impact': '/ob-weekly-impact Roll up my completed action items and initiative milestones into a 3-altitude impact summary.',
+    'ob-orchestrator-guide': '/ob-orchestrator-guide Show me when to use Orchestrator (Neon, Carbon, Argon) vs standalone models to get faster turnaround and lower quota burn.',
     'ob-onboard': '/ob-onboard Run the 60-second setup for my Public Sector workspace memory and role profile.',
     'ob-admin-adoption-dashboard': '/ob-admin-adoption-dashboard Collect read-only project adoption metrics for my selected GCP project.',
     'ob-admin-iam-drift-audit': '/ob-admin-iam-drift-audit Run a read-only IAM, service account, Secret Manager, and Cloud Run security posture audit.',
