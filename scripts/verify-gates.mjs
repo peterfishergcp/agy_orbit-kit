@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.4.1';
-const EXPECTED_TAG = 'orbit-v1.4.1';
+const EXPECTED_VERSION = '1.5.0';
+const EXPECTED_TAG = 'orbit-v1.5.0';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -249,7 +249,7 @@ gate('G06', 'Brand & namespace isolation (zero WV or legacy agy-* leaks)', () =>
   return '0 namespace/brand collisions';
 });
 
-// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 57 skills, 0 .disabled
+// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 58 skills, 0 .disabled
 gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () => {
   const disabled = allRepoFiles.filter((f) => f.endsWith('.disabled'));
   if (disabled.length > 0) throw new Error(`Found .disabled files: ${disabled.join(', ')}`);
@@ -287,10 +287,10 @@ gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () =
       throw new Error(`Invalid sidecar.json in ${sc.dir}`);
     }
   }
-  if (PLUGIN_DIRS.length !== 9 || skillCount !== 57) {
-    throw new Error(`Expected 9 plugins and 57 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
+  if (PLUGIN_DIRS.length !== 9 || skillCount !== 58) {
+    throw new Error(`Expected 9 plugins and 58 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
   }
-  return '9 plugins, 4 sidecars, 57 skills verified (0 .disabled)';
+  return '9 plugins, 4 sidecars, 58 skills verified (0 .disabled)';
 });
 
 // G08: node --check syntax validation on every .js and .mjs file
@@ -436,7 +436,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
       openCount: 0,
       initiatives: [],
       contacts: [],
-      skillCount: 57,
+      skillCount: 58,
       skills: [
         { slug: 'ob-sheets-pro', command: '/ob-sheets-pro', description: 'Audit spreadsheets', plugin: 'orbit-design', layer: 'layer1', enabled: true, isNew: true },
         { slug: 'ob-port-prototype', command: '/ob-port-prototype', description: 'Port prototypes', plugin: 'orbit-cloud', layer: 'layer1', enabled: true, isNew: true },
@@ -603,7 +603,7 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
 
     const ctx = vm.createContext(sandbox);
     vm.runInContext(commonJs, ctx);
-    for (const extraScript of ['clawy_live_ui.js', 'config_wizard_ui.js']) {
+    for (const extraScript of ['clawy_live_ui.js', 'config_wizard_ui.js', 'mdm_settings_ui.js']) {
       const extraPath = path.join(dir, extraScript);
       if (fs.existsSync(extraPath)) {
         vm.runInContext(fs.readFileSync(extraPath, 'utf-8'), ctx);

@@ -37,6 +37,17 @@
   ]);
 
   // Remote M-W-F bulletins can NEVER inject prompt text. Local starter prompts live strictly here.
+  const SLASH_COMMAND_PROMPTS = Object.freeze({
+    '/grill-me': '/grill-me Help me plan my next task one focused question at a time.',
+    '/plan': '/plan Break down my next task into clear, reviewable steps before making changes.',
+    '/learn': '/learn Review our recent session corrections and propose a reusable rule or skill update.',
+    '/btw': '/btw ',
+    '/compact': '/compact',
+    '/automation': '/automation Help me design or review a scheduled background automation.',
+    '/generative_ui': '/generative_ui Build an interactive visual explanation or comparison for my current topic.',
+    '/review-agent': '/review-agent Review my recent local changes for bugs, security gaps, and regressions.',
+  });
+
   const LOCAL_STARTER_PROMPTS = Object.freeze({
     'ob-sheets-pro': '/ob-sheets-pro Audit my spreadsheet for broken formulas, hardcoded overrides, and double-counting, or help me build a 4-tab agency budget model.',
     'ob-port-prototype': '/ob-port-prototype Inspect my exported prototype folder, extract its PRD and data schema, and generate a secure Stage 1 preview.',
@@ -45,12 +56,15 @@
     'ob-slides': '/ob-slides Create a responsive 16:9 HTML presentation deck preview.',
     'ob-doc-design': '/ob-doc-design Create a print-ready 1-page stakeholder flyer or executive memo preview.',
     'ob-daily-brief': '/ob-daily-brief Build my concise morning kickoff brief from ~/.gemini/antigravity/plugin_data/orbit-kit/memory/.',
+    'ob-weekly-impact': '/ob-weekly-impact Roll up my completed action items and initiative milestones into a 3-altitude impact summary.',
+    'ob-orchestrator-guide': '/ob-orchestrator-guide Show me when to use Orchestrator (Neon, Carbon, Argon) vs standalone models to get faster turnaround and lower quota burn.',
     'ob-onboard': '/ob-onboard Run the 60-second setup for my Public Sector workspace memory and role profile.',
     'ob-admin-adoption-dashboard': '/ob-admin-adoption-dashboard Collect read-only project adoption metrics for my selected GCP project.',
     'ob-admin-iam-drift-audit': '/ob-admin-iam-drift-audit Run a read-only IAM, service account, Secret Manager, and Cloud Run security posture audit.',
     'ob-admin-project-bootstrap': '/ob-admin-project-bootstrap Prepare a dry-run least-privilege Zone 2 GCP project bootstrap plan with rollback commands.',
     'ob-admin-deploy-skill-hub': '/ob-admin-deploy-skill-hub Walk through the dry-run Zone 2 Cloud Run + IAP deployment checklist for the Tier B Agency Skill Hub.',
     'ob-admin-user-spend-caps': '/ob-admin-user-spend-caps Run read-only discovery first and prepare a dry-run server-side per-user Antigravity spend cap plan starting in monitor mode.',
+    'ob-admin-mdm-policy': '/ob-admin-mdm-policy Check read-only whether an OS admin_settings.json exists, then prepare a validated Antigravity GA MDM pre-login policy and rollback plan.',
   });
 
   const DISMISS_KEY = 'orbit-dismissed-bulletins';
@@ -329,6 +343,57 @@
     } catch {}
   }
 
+  function toLocalIsoDate(d) {
+    const isDateLike =
+      d &&
+      typeof d === 'object' &&
+      typeof d.getTime === 'function' &&
+      typeof d.getFullYear === 'function' &&
+      typeof d.getMonth === 'function' &&
+      typeof d.getDate === 'function' &&
+      !Number.isNaN(d.getTime());
+    const dt = isDateLike ? d : new Date();
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function mondayWeekKey(isoDate) {
+    const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+    const dow = (dt.getDay() + 6) % 7; // Monday = 0 .. Sunday = 6
+    dt.setDate(dt.getDate() - dow);
+    return toLocalIsoDate(dt);
+  }
+
+  function resolveAutoActiveBulletin(feed, nowDate = new Date()) {
+    const todayLocalIso = toLocalIsoDate(nowDate);
+    if (!feed || !Array.isArray(feed.items) || feed.items.length === 0) {
+      return { active: null, weekItems: [], weekKey: '', todayLocalIso };
+    }
+    const dated = feed.items
+      .filter((i) => i && typeof i.publishDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(i.publishDate))
+      .slice()
+      .sort((a, b) => a.publishDate.localeCompare(b.publishDate));
+
+    let active = null;
+    if (dated.length > 0) {
+      const eligible = dated.filter((i) => i.publishDate <= todayLocalIso);
+      active = eligible.length > 0 ? eligible[eligible.length - 1] : dated[0];
+    } else {
+      active = feed.items.find((i) => i.id === feed.activeId) || feed.items[0];
+    }
+
+    const weekKey = active && active.publishDate ? mondayWeekKey(active.publishDate) : '';
+    const weekItems = weekKey
+      ? dated.filter((i) => mondayWeekKey(i.publishDate) === weekKey)
+      : feed.items.slice();
+
+    return { active, weekItems, weekKey, todayLocalIso };
+  }
+
   function triggerBulletinCta(item) {
     if (!item) return;
     if (item.category === 'setup-tip' && item.docsUrl) {
@@ -343,7 +408,8 @@
       return;
     }
     if (item.slashCommand && ALLOWED_SLASH.has(item.slashCommand)) {
-      dispatchPrompt(item.slashCommand + ' Help me plan my next task one focused question at a time.', item.title);
+      const cmdPrompt = SLASH_COMMAND_PROMPTS[item.slashCommand] || item.slashCommand;
+      dispatchPrompt(cmdPrompt, item.title);
       return;
     }
     if (item.docsUrl) {
@@ -353,17 +419,24 @@
     showToast(item.title);
   }
 
-  function buildBulletinBanner(feed, selectedDay, onSelectDay, onChange) {
+  function buildBulletinBanner(feed, selectedDay, onSelectDay, onChange, nowDate) {
     if (!feed || !Array.isArray(feed.items) || feed.items.length === 0) return null;
+    const resolved = resolveAutoActiveBulletin(feed, nowDate);
+    if (!resolved.active) return null;
+    const cohort = resolved.weekItems.length > 0 ? resolved.weekItems : feed.items;
     const dismissed = getDismissedSet();
-    const active =
-      (selectedDay && feed.items.find((i) => i.daySlot === selectedDay)) ||
-      feed.items.find((i) => i.id === feed.activeId && !dismissed.has(i.id)) ||
-      feed.items.find((i) => !dismissed.has(i.id));
+
+    let active = null;
+    if (selectedDay) {
+      active = cohort.find((i) => i.daySlot === selectedDay) || feed.items.find((i) => i.daySlot === selectedDay) || null;
+    } else {
+      if (dismissed.has(resolved.active.id)) return null;
+      active = resolved.active;
+    }
     if (!active) return null;
 
     const dayPills = ['MON', 'WED', 'FRI'].map((d) => {
-      const match = feed.items.find((i) => i.daySlot === d);
+      const match = cohort.find((i) => i.daySlot === d);
       if (!match) return null;
       return el('button', {
         type: 'button',
@@ -471,7 +544,7 @@
     if (s.includes('sheet') || s.includes('expense') || s.includes('budget')) return 'sheet';
     if (s.includes('bigquery') || s.includes('sql') || s.includes('datastore') || s.includes('mcp')) return 'database';
     if (s.includes('port-prototype') || s.includes('frontend') || s.includes('browser') || s.includes('web')) return 'browser';
-    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap')) return 'shield';
+    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap') || s.includes('mdm')) return 'shield';
     if (s.includes('memory') || s.includes('swarm') || s.includes('research') || s.includes('meeting') || s.includes('followup') || s.includes('contacts')) return 'graph';
     if (s.includes('automat') || s.includes('refresh') || s.includes('modernize') || s.includes('replace-demo') || s.includes('workflow')) return 'workflow';
     if (s.includes('voice') || s.includes('slop') || s.includes('brief') || s.includes('impact') || s.includes('inbox') || s.includes('live')) return 'voice';
@@ -756,8 +829,10 @@
     getDismissedSet,
     dismissBulletin,
     clearDismissedBulletins,
+    resolveAutoActiveBulletin,
     triggerBulletinCta,
     buildBulletinBanner,
     LOCAL_STARTER_PROMPTS,
+    SLASH_COMMAND_PROMPTS,
   };
 })();

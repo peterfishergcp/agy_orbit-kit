@@ -10,6 +10,13 @@
 #   plane while the cluster exists, even when --pool-size=0 and all workstations are
 #   stopped. For single-user demos or $0/hr idle pilots, use Tier 1 (deploy-sandbox.sh).
 #
+# NOTE ON ANTIGRAVITY MDM POLICY (OPTIONAL):
+#   To enforce /etc/antigravity/admin_settings.json (root:root 0644) across a Tier 2
+#   Cloud Workstations fleet, bake your validated admin_settings.json (see
+#   mdm-templates/antigravity-mdm/admin_settings.enterprise.example.json) into your
+#   custom Workstation container image or startup hook. For single-VM Tier 1 pilots,
+#   use `deploy-sandbox.sh --admin-settings <path>`.
+#
 # Validated flags against `gcloud help workstations clusters create` and
 # `gcloud help workstations configs create`.
 
