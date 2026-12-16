@@ -489,7 +489,7 @@ function createRepositoryOperations(readState, writeState, onApprovedHook) {
       }));
       const catalog = {
         schemaVersion: '1.0',
-        hubVersion: '1.5.0',
+        hubVersion: '1.5.1',
         orgName: String(orgName || 'Public Sector Agency').slice(0, 80),
         updatedAt: new Date().toISOString(),
         skills: approved.map((s) => ({
@@ -521,7 +521,7 @@ async function publishMirrorObjectsToGcs(mirrorBucket, mirrorPrefix, state, orgN
   const bulletinsJson = JSON.stringify(bulletins, null, 2) + '\n';
   const catalog = {
     schemaVersion: '1.0',
-    hubVersion: '1.5.0',
+    hubVersion: '1.5.1',
     orgName: String(orgName || 'Public Sector Agency').slice(0, 80),
     updatedAt: new Date().toISOString(),
     skills: approved.map((s) => ({
