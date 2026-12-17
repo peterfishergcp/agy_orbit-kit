@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & DOM Tests for Orbit Kit v1.5.1 3-Week M-W-F Bulletin Rotation
+ * Unit & DOM Tests for Orbit Kit v1.5.2 3-Week M-W-F Bulletin Rotation
  * (Dec 14, 2026 through Jan 1, 2027), Local-Date Auto-Advance, Multi-Week
  * Cohort Rollover, Per-Item Dismiss, and Static SLASH_COMMAND_PROMPTS Dispatch:
  *   1. 9-item (3-week) lineup parity across mwf-bulletin.json, BUNDLED_MWF_BULLETIN,

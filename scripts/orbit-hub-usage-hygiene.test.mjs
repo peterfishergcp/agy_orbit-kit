@@ -176,7 +176,7 @@ function createHubDomHarness(usagePayload) {
 
   const rootEl = new FakeNode('html');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  rootEl.setAttribute('data-version', verMatch ? verMatch[1] : '1.5.1');
+  rootEl.setAttribute('data-version', verMatch ? verMatch[1] : '1.5.2');
   const body = new FakeNode('body');
   rootEl.appendChild(body);
   const byId = new Map();

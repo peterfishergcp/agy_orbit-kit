@@ -17,8 +17,11 @@ import {
   fetchLiveProjectDashboards,
   fetchSandboxFleet,
   getActiveOperatorAccount,
+  getAdminAuthSummary,
   getHubConnectionInfo,
+  signOutAdminSession,
 } from './hub_client.mjs';
+import { cancelPendingSignIn, startBrowserSignIn } from './oauth_loopback.mjs';
 import { buildInlinedSidecarHtml } from './sidecar_html_inliner.mjs';
 import {
   atomicWriteFile,
@@ -76,6 +79,7 @@ export function buildState() {
     activeProjectId: resolveActiveProjectId(agency),
     localProjects: localGcloud.projects,
     agency,
+    authStatus: getAdminAuthSummary(agency.config, { configDir: getConfigRoot() }),
     hubConfig: getHubConnectionInfo(agency.config),
     bulletin,
     playbooks: adminSkills,
@@ -96,6 +100,59 @@ const app = new SidecarApp();
 app.page('/', () => buildInlinedSidecarHtml(__dirname, ['sidecar_common.js', 'config_wizard_ui.js', 'mdm_settings_ui.js', 'app.js']));
 app.api('/styles.css', () => new Response(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf-8'), { contentType: 'text/css; charset=utf-8' }), 'GET');
 app.api('/api/state', () => buildState(), 'GET');
+
+app.api('/api/auth/status', () => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  return {
+    ok: true,
+    authStatus: getAdminAuthSummary(agency.config, { configDir: getConfigRoot() }),
+  };
+}, 'GET');
+
+app.api('/api/auth/browser/start', async (data) => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  const explicitClientId = data && typeof data.clientId === 'string' ? data.clientId.trim() : '';
+  const explicitWif = data && typeof data.wifProvider === 'string' ? data.wifProvider.trim() : '';
+  try {
+    const started = await startBrowserSignIn({
+      clientId: explicitClientId,
+      wifProvider: explicitWif,
+      agencyConfig: agency.config,
+      configDir: getConfigRoot(),
+    });
+    if (!started.ok) {
+      return jsonError(started.status || 400, started.error || 'Unable to start browser sign-in', {
+        code: started.code || 'OAUTH_START_FAILED',
+        authStatus: getAdminAuthSummary(agency.config, { configDir: getConfigRoot() }),
+      });
+    }
+    return {
+      ...started,
+      authStatus: getAdminAuthSummary(agency.config, { configDir: getConfigRoot() }),
+    };
+  } catch (err) {
+    return jsonError(500, (err && err.message) || 'Failed to start local OAuth callback listener');
+  }
+}, 'POST');
+
+app.api('/api/auth/browser/cancel', () => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  const res = cancelPendingSignIn();
+  return {
+    ...res,
+    authStatus: getAdminAuthSummary(agency.config, { configDir: getConfigRoot() }),
+  };
+}, 'POST');
+
+app.api('/api/auth/signout', async (data) => {
+  const agency = loadAgencyConfig({ configDir: getConfigRoot() });
+  const revoke = Boolean(data && data.revoke === true);
+  const res = await signOutAdminSession({ revoke });
+  return {
+    ...res,
+    authStatus: getAdminAuthSummary(agency.config, { configDir: getConfigRoot() }),
+  };
+}, 'POST');
 
 app.api('/api/playbook/read', (data) => {
   const md = readSkillMarkdown(PLUGIN_ROOT, 'orbit-admin', data && data.slug);

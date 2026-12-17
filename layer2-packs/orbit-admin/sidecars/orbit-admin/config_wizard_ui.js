@@ -84,7 +84,7 @@
         }
       ),
       packs: Object.assign(
-        { releaseTag: 'orbit-v1.5.1', upstreamRepo: 'peterfishergcp/agy_orbit-kit', releaseBaseUrl: '', verticalPacks: ['orbit-pack-gov'], adminEnabled: false, recommendedCompanionPlugins: ['google-cloud-developer'] },
+        { releaseTag: 'orbit-v1.5.2', upstreamRepo: 'peterfishergcp/agy_orbit-kit', releaseBaseUrl: '', verticalPacks: ['orbit-pack-gov'], adminEnabled: false, recommendedCompanionPlugins: ['google-cloud-developer'] },
         c.packs || {},
         {
           verticalPacks: Array.isArray(c.packs && c.packs.verticalPacks) ? [...c.packs.verticalPacks] : ['orbit-pack-gov'],
@@ -223,6 +223,8 @@
           field('Cloud Run Access Mode', 'Never public unauthenticated; defaults to Google IAP.', accessSel),
           field('Authorized Deployer Principal', 'Entra-synced Google Group (never individual Owner grants).', textInput(draft.gcp.authorizedPrincipal, 'group:antigravity-deployers@agency.example.gov', (v) => { draft.gcp.authorizedPrincipal = v.trim(); })),
           field('Pre-Provisioned Runtime SA', 'Dedicated least-privilege runtime SA (never the default compute SA). createServiceAccountIfMissing stays locked false.', textInput(draft.gcp.runtimeServiceAccount, 'orbitapp-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com', (v) => { draft.gcp.runtimeServiceAccount = v.trim(); })),
+          field('OAuth 2.0 Desktop Client ID (Zero-gcloud Sign-In)', 'Optional agency Google Cloud OAuth 2.0 Desktop Client ID for 1-click browser sign-in inside Orbit Admin (zero gcloud / Python SSL issues). Never put client secrets here; use env ORBIT_ADMIN_OAUTH_CLIENT_SECRET or a chmod 600 file at ~/.gemini/config/.orbit-admin-oauth-secret if your client requires one.', textInput(draft.gcp.oauthClientId || '', '123456789012-example.apps.googleusercontent.com', (v) => { draft.gcp.oauthClientId = v.trim(); })),
+          field('Workforce Identity Provider (Optional WIF)', 'Optional locations/global/workforcePools/<pool>/providers/<provider> resource for WIF OIDC -> STS authentication.', textInput(draft.gcp.wifProvider || '', 'locations/global/workforcePools/agency-pool/providers/entra-oidc', (v) => { draft.gcp.wifProvider = v.trim(); })),
         ]),
         field('Compliance Frameworks', 'Select every regime that applies to agency playbooks and audits.', el('div', { className: 'chip-row' }, fwChips)),
       ]);
@@ -258,11 +260,11 @@
       });
 
       return el('div', null, [
-        field('Optional Layer 2 Vertical Packs', 'Layer 1 Core (34 builder skills) is always included.', el('div', { className: 'wiz-stack' }, packChecks)),
+        field('Optional Layer 2 Vertical Packs', 'Layer 1 Core (35 builder skills) is always included.', el('div', { className: 'wiz-stack' }, packChecks)),
         el('div', { className: 'wiz-grid' }, [
-          field('Pinned Release Tag (Pilot / Fleet Ring)', 'Bump this tag in MDM (e.g. Pilot ring first -> Fleet) to upgrade laptops cleanly.', textInput(draft.packs.releaseTag, 'orbit-v1.5.1', (v) => { draft.packs.releaseTag = v.trim(); })),
+          field('Pinned Release Tag (Pilot / Fleet Ring)', 'Bump this tag in MDM (e.g. Pilot ring first -> Fleet) to upgrade laptops cleanly.', textInput(draft.packs.releaseTag, 'orbit-v1.5.2', (v) => { draft.packs.releaseTag = v.trim(); })),
           field('Upstream Orbit Kit Repo (owner/repo)', 'Default upstream GitHub repo for /ob-update SHA-256 sync (e.g. peterfishergcp/agy_orbit-kit).', textInput(draft.packs.upstreamRepo, 'peterfishergcp/agy_orbit-kit', (v) => { draft.packs.upstreamRepo = v.trim(); })),
-          field('Optional Internal Release Mirror URL (HTTPS)', 'Overrides raw.githubusercontent.com for firewalled agencies mirroring tagged releases internally.', textInput(draft.packs.releaseBaseUrl, 'https://artifacts.agency.example.gov/orbit-kit/orbit-v1.5.1', (v) => { draft.packs.releaseBaseUrl = v.trim(); })),
+          field('Optional Internal Release Mirror URL (HTTPS)', 'Overrides raw.githubusercontent.com for firewalled agencies mirroring tagged releases internally.', textInput(draft.packs.releaseBaseUrl, 'https://artifacts.agency.example.gov/orbit-kit/orbit-v1.5.2', (v) => { draft.packs.releaseBaseUrl = v.trim(); })),
           field('Bulletin Cadence', 'Display-only tips shown in Orbit Hub (zero executable remote prompts).', cadSel),
           field('Optional Bulletin HTTPS Feed URL', 'Leave blank to use mirror mwf-bulletin.json or bundled offline M-W-F schedule.', textInput(draft.bulletins.feedUrl, 'https://raw.githubusercontent.com/.../mwf-bulletin.json', (v) => { draft.bulletins.feedUrl = v.trim(); })),
           field('Monthly Cloud Floor ($ USD)', 'Used by the Orbit Admin Tokenomics estimator.', textInput(String(draft.guardrails.monthlyCloudFloorUsd), '1500', (v) => { draft.guardrails.monthlyCloudFloorUsd = Math.max(0, Number(v) || 0); })),
