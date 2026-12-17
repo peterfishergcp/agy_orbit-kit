@@ -12,6 +12,11 @@ import {
   validateWebhookUrl,
   extractIapUserEmail,
   sendAlertWebhook,
+  formatBillingMonth,
+  formatBillingWeekKey,
+  estimateCostFromTokenRateCard,
+  computeEffectiveMeters,
+  fetchRatev2WindowAnchor,
   DENY_POLICY_SENTINEL_SUBJECT,
   DENY_POLICY_PRINCIPAL_WARN_THRESHOLD,
 } from '../server.mjs';
@@ -69,12 +74,27 @@ function fakes() {
         principal: u.principal || `principal://goog/subject/${u.email}`,
         principalKind: u.principalKind || 'google',
         usd: 0,
+        inQuotaUsd: 0,
+        overageUsd: 0,
+        thirdPartyUsd: 0,
+        wk: {},
         wtu: 0,
         tokens: 0,
         calls: 0,
         vb: {},
       };
-      d.usd += u.usd; d.wtu += u.wtu; d.tokens += u.tokens; d.calls += 1;
+      const inQ = Number(u.inQuotaUsd ?? u.usd ?? 0);
+      const ovg = Number(u.overageUsd ?? 0);
+      const tp = Number(u.thirdPartyUsd ?? 0);
+      d.usd += u.usd;
+      d.inQuotaUsd += inQ;
+      d.overageUsd += ovg;
+      d.thirdPartyUsd += tp;
+      if (u.weekKey) {
+        d.weekKey = u.weekKey;
+        d.wk[u.weekKey] = (d.wk[u.weekKey] || 0) + inQ;
+      }
+      d.wtu += u.wtu; d.tokens += u.tokens; d.calls += 1;
       d.vb[`m${minute}`] = (d.vb[`m${minute}`] || 0) + u.usd;
       docs.set(key, d);
       return d.usd;
@@ -84,6 +104,14 @@ function fakes() {
       const d = docs.get(`${coll}/${id}`) || {};
       for (const [k, v] of Object.entries(fields)) setPath(d, k, v);
       docs.set(`${coll}/${id}`, d);
+    },
+    async createAuditLog(id, fields) {
+      const key = `audit_log/${id}`;
+      if (docs.has(key)) throw new Error('audit_log doc already exists');
+      const d = {};
+      for (const [k, v] of Object.entries(fields)) setPath(d, k, v);
+      docs.set(key, d);
+      return id;
     },
     async blockedDocs() {
       return [...docs.entries()].filter(([k, d]) => k.startsWith('usage/') && ['capped', 'cooldown'].includes(d.state)).map(([, d]) => d);
@@ -97,9 +125,10 @@ function fakes() {
   return { docs, members, store, group };
 }
 
-function httpGet(port, pathWithQuery, headers = {}) {
+function httpReq(port, method, pathWithQuery, headers = {}, bodyObj = undefined) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, path: pathWithQuery, method: 'GET', headers }, (res) => {
+    const bodyStr = bodyObj === undefined ? '' : typeof bodyObj === 'string' ? bodyObj : JSON.stringify(bodyObj);
+    const req = http.request({ host: '127.0.0.1', port, path: pathWithQuery, method, headers }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
@@ -108,8 +137,13 @@ function httpGet(port, pathWithQuery, headers = {}) {
       });
     });
     req.on('error', reject);
+    if (bodyStr) req.write(bodyStr);
     req.end();
   });
+}
+
+function httpGet(port, pathWithQuery, headers = {}) {
+  return httpReq(port, 'GET', pathWithQuery, headers);
 }
 
 test('config validation rejects missing values', () => {
@@ -216,7 +250,8 @@ test('monthly reset releases last month, keeps this month', async () => {
   f.members.add('bob@example.edu'); // capped by hand or by last month
   assert.equal((await app.reset()).removed, 1);
   assert.deepEqual([...f.members], ['alice@example.edu']);
-  t = Date.parse('2027-01-01T00:05:00Z');
+  // 2027-01-01T08:05:00Z is 2027-01-01 00:05 PST (America/Los_Angeles billing rollover)
+  t = Date.parse('2027-01-01T08:05:00Z');
   const r = await app.reset();
   assert.equal(r.closed, 1);
   assert.equal(r.removed, 1);
@@ -324,7 +359,7 @@ test('webhook alerting fires on 50%, 80%, user_capped, and user_cooldown with me
   const failFetch = async () => { throw new Error('webhook timeout'); };
   const failApp = makeApp(alertCfg, fFail.store, fFail.group, () => T0, (alert) => sendAlertWebhook(alertCfg, alert, failFetch));
   const res = await failApp.handleEntry(entry(12));
-  assert.deepEqual(res, { counted: true, action: 'cap' });
+  assert.deepEqual(res, { counted: true, action: 'cap', capReason: 'monthly' });
   assert.ok(fFail.members.has('alice@example.edu'));
 });
 
@@ -707,10 +742,453 @@ test('auto mixed-fleet mode routes Google users to Cloud Identity group and WIF 
   assert.deepEqual([...f.members], ['alice@example.edu']);
   assert.equal(deniedPrincipals.size, 0);
 
-  // Next month rollover closes Alice's prior month doc and removes Alice from group
-  t = Date.parse('2027-01-01T00:05:00Z');
+  // Next month rollover in America/Los_Angeles (00:05 PST = 08:05 UTC) closes Alice's prior month doc and removes Alice from group
+  t = Date.parse('2027-01-01T08:05:00Z');
   const rNext = await app.reset();
   assert.equal(rNext.closed, 1);
   assert.equal(rNext.removed, 1);
   assert.equal(f.members.size, 0);
+});
+
+test('Idea 1: client_name regex filter skips non-AGY clients and honors ALLOW_EMPTY_CLIENT_NAME', () => {
+  const agy1 = parseLogEntry(entry(1, { labels: { user_id: 'user:alice@example.edu', client_name: 'antigravity' } }), cfg);
+  assert.equal(agy1.skip, undefined);
+  assert.equal(agy1.usd, 1);
+
+  const agy2 = parseLogEntry(entry(1, { labels: { user_id: 'user:alice@example.edu', client_name: 'ANTIGRAVITY_DESKTOP' } }), cfg);
+  assert.equal(agy2.skip, undefined);
+
+  const android = parseLogEntry(entry(1, { labels: { user_id: 'user:alice@example.edu', client_name: 'android_studio' } }), cfg);
+  assert.equal(android.skip, 'non_agy_client');
+
+  const geWeb = parseLogEntry(entry(1, { labels: { user_id: 'user:alice@example.edu', client_name: 'gemini_enterprise_web' } }), cfg);
+  assert.equal(geWeb.skip, 'non_agy_client');
+
+  // Empty client_name allowed by default for backward compatibility, rejected when ALLOW_EMPTY_CLIENT_NAME=false
+  const emptyAllowed = parseLogEntry(entry(1, { labels: { user_id: 'user:alice@example.edu' } }), cfg);
+  assert.equal(emptyAllowed.skip, undefined);
+  const { cfg: strictCfg, errors } = loadConfig({ ...env, ALLOW_EMPTY_CLIENT_NAME: 'false' });
+  assert.equal(errors.length, 0);
+  const emptyBlocked = parseLogEntry(entry(1, { labels: { user_id: 'user:alice@example.edu' } }), strictCfg);
+  assert.equal(emptyBlocked.skip, 'non_agy_client');
+});
+
+test('Idea 1: quotaType (NOOP/REGULAR/OVERAGE) & 3P models separate inQuotaUsd, overageUsd, and thirdPartyUsd', () => {
+  // NOOP_QUOTA -> $0.00, priced: true, skipped from billable caps
+  const noop = parseLogEntry(
+    entry(5.0, {
+      jsonPayload: { metadata: { quotaType: 'NOOP_QUOTA', estimatedPaygCostUsd: 5.0, totalTokenCount: '50000' } },
+    }),
+    cfg
+  );
+  assert.equal(noop.usd, 0);
+  assert.equal(noop.priced, true);
+  assert.equal(noop.inQuotaUsd, 0);
+  assert.equal(noop.overageUsd, 0);
+  assert.equal(noop.thirdPartyUsd, 0);
+  assert.equal(noop.quotaType, 'NOOP_QUOTA');
+
+  // REGULAR_QUOTA 1P -> inQuotaUsd only
+  const reg = parseLogEntry(
+    entry(2.5, {
+      labels: { user_id: 'user:alice@example.edu', model: 'gemini-3.8-flash' },
+      jsonPayload: { metadata: { quotaType: 'REGULAR_QUOTA', estimatedPaygCostUsd: 2.5 } },
+    }),
+    cfg
+  );
+  assert.equal(reg.inQuotaUsd, 2.5);
+  assert.equal(reg.overageUsd, 0);
+  assert.equal(reg.thirdPartyUsd, 0);
+
+  // OVERAGE_QUOTA 1P -> overageUsd only
+  const ovg = parseLogEntry(
+    entry(3.25, {
+      labels: { user_id: 'user:alice@example.edu', model: 'gemini-3.1-pro' },
+      jsonPayload: { metadata: { quotaType: 'OVERAGE_QUOTA', estimatedPaygCostUsd: 3.25 } },
+    }),
+    cfg
+  );
+  assert.equal(ovg.inQuotaUsd, 0);
+  assert.equal(ovg.overageUsd, 3.25);
+  assert.equal(ovg.thirdPartyUsd, 0);
+
+  // 3P Claude / GPT always bypass 1P pool -> overageUsd + thirdPartyUsd (even if quotaType says REGULAR_QUOTA)
+  const claude = parseLogEntry(
+    entry(4.1, {
+      labels: { user_id: 'user:alice@example.edu', model: 'claude-sonnet-5-5', model_provider: 'anthropic' },
+      jsonPayload: { metadata: { quotaType: 'REGULAR_QUOTA', estimatedPaygCostUsd: 4.1 } },
+    }),
+    cfg
+  );
+  assert.equal(claude.isThirdParty, true);
+  assert.equal(claude.inQuotaUsd, 0);
+  assert.equal(claude.overageUsd, 4.1);
+  assert.equal(claude.thirdPartyUsd, 4.1);
+
+  const gpt = parseLogEntry(
+    entry(1.8, {
+      labels: { user_id: 'user:alice@example.edu', model: 'gpt-5' },
+      jsonPayload: { metadata: { quotaType: 'REGULAR_QUOTA', estimatedPaygCostUsd: 1.8 } },
+    }),
+    cfg
+  );
+  assert.equal(gpt.isThirdParty, true);
+  assert.equal(gpt.inQuotaUsd, 0);
+  assert.equal(gpt.overageUsd, 1.8);
+  assert.equal(gpt.thirdPartyUsd, 1.8);
+});
+
+test('Idea 1: built-in token-count rate card covers 1P/3P, thinking tokens, >200K long-context, 1.10x regional, discount, and MODEL_PRICING_JSON', () => {
+  // 1P Gemini 3.1 Pro <= 200K: 100K prompt (40K cached -> 60K uncached * $2 + 40K * $0.20 = $0.128) + (10K out + 20K thoughts) * $12 = $0.36 -> $0.488
+  const g31Std = parseLogEntry(
+    {
+      logName: LOG,
+      insertId: 'tc1',
+      timestamp: new Date(T0).toISOString(),
+      resource: { labels: { location: 'global' } },
+      labels: { user_id: 'user:alice@example.edu', client_name: 'antigravity', model: 'publishers/google/models/gemini-3.1-pro' },
+      jsonPayload: {
+        metadata: {
+          quotaType: 'REGULAR_QUOTA',
+          promptTokenCount: '100000',
+          cachedContentTokenCount: '40000',
+          candidatesTokenCount: '10000',
+          thoughtsTokenCount: '20000',
+        },
+      },
+    },
+    cfg
+  );
+  assert.equal(g31Std.priced, true);
+  assert.equal(g31Std.pricingSource, 'token_rate_card');
+  assert.ok(Math.abs(g31Std.usd - 0.488) < 1e-6, `expected 0.488 got ${g31Std.usd}`);
+
+  // 1P Gemini 3.1 Pro > 200K long-context + regional (us-central1 = 1.10x):
+  // 300K prompt (0 cached) * $4.00 = $1.20; 50K out * $18.00 = $0.90; sum $2.10 * 1.10 = $2.31
+  const g31LongReg = parseLogEntry(
+    {
+      logName: LOG,
+      insertId: 'tc2',
+      timestamp: new Date(T0).toISOString(),
+      resource: { labels: { location: 'us-central1' } },
+      labels: { user_id: 'user:alice@example.edu', model: 'gemini-3.1-pro' },
+      jsonPayload: { metadata: { promptTokenCount: '300000', candidatesTokenCount: '50000' } },
+    },
+    cfg
+  );
+  assert.ok(Math.abs(g31LongReg.usd - 2.31) < 1e-6, `expected 2.31 got ${g31LongReg.usd}`);
+
+  // 1P Gemini 4 Neon stays flat 1M context (no >200K cliff): 300K * $3.00 = $0.90; 50K * $15.00 = $0.75 -> $1.65
+  const g4Flat = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gemini-4-neon' },
+      jsonPayload: { metadata: { promptTokenCount: '300000', candidatesTokenCount: '50000' } },
+    },
+    cfg
+  );
+  assert.equal(g4Flat.longContext, false);
+  assert.ok(Math.abs(g4Flat.usd - 1.65) < 1e-6);
+
+  // 3P Claude Opus 4.6 + CONTRACT_DISCOUNT_MULTIPLIER=0.80:
+  // 100K prompt * $5.00 = $0.50; 20K out * $25.00 = $0.50 -> $1.00 * 0.80 = $0.80 (and marked 3P/overage)
+  const { cfg: discCfg, errors: e1 } = loadConfig({ ...env, CONTRACT_DISCOUNT_MULTIPLIER: '0.8' });
+  assert.equal(e1.length, 0);
+  const claudeOpus = parseLogEntry(
+    {
+      logName: LOG,
+      insertId: 'tc3',
+      timestamp: new Date(T0).toISOString(),
+      labels: { user_id: 'user:alice@example.edu', model: 'claude-opus-4-6@20260201' },
+      jsonPayload: { metadata: { promptTokenCount: '100000', candidatesTokenCount: '20000' } },
+    },
+    discCfg
+  );
+  assert.ok(Math.abs(claudeOpus.usd - 0.8) < 1e-6);
+  assert.equal(claudeOpus.thirdPartyUsd, claudeOpus.usd);
+  assert.equal(claudeOpus.inQuotaUsd, 0);
+
+  // MODEL_PRICING_JSON override takes precedence over built-in card
+  const { cfg: customCfg, errors: e2 } = loadConfig({
+    ...env,
+    MODEL_PRICING_JSON: JSON.stringify({ 'custom-agency-model': { inPer1M: 10, outPer1M: 40, cacheReadPer1M: 1 } }),
+  });
+  assert.equal(e2.length, 0);
+  const customRes = parseLogEntry(
+    {
+      logName: LOG,
+      insertId: 'tc4',
+      timestamp: new Date(T0).toISOString(),
+      labels: { user_id: 'user:alice@example.edu', model: 'custom-agency-model' },
+      jsonPayload: { metadata: { promptTokenCount: '500000', candidatesTokenCount: '25000' } },
+    },
+    customCfg
+  );
+  assert.ok(Math.abs(customRes.usd - 6.0) < 1e-6);
+
+  // Invalid MODEL_PRICING_JSON / BILLING_TIMEZONE / CLIENT_NAME_REGEX rejected by loadConfig
+  assert.ok(loadConfig({ ...env, MODEL_PRICING_JSON: '{bad' }).errors.length > 0);
+  assert.ok(loadConfig({ ...env, BILLING_TIMEZONE: 'Mars/Olympus_Mons' }).errors.length > 0);
+  assert.ok(loadConfig({ ...env, CLIENT_NAME_REGEX: '[unclosed' }).errors.length > 0);
+});
+
+test('Idea 3: America/Los_Angeles DST-aware month rollover matches Cloud Billing (PST 08:00Z / PDT 07:00Z)', async () => {
+  // Winter PST (UTC-8): 2027-01-01T07:59:59Z is still 2026-12-31 23:59:59 PST -> 2026-12
+  assert.equal(formatBillingMonth(Date.parse('2027-01-01T07:59:59Z'), 'America/Los_Angeles'), '2026-12');
+  assert.equal(formatBillingMonth(Date.parse('2027-01-01T08:00:00Z'), 'America/Los_Angeles'), '2027-01');
+
+  // Summer PDT (UTC-7): 2026-07-01T06:59:59Z is still 2026-06-30 23:59:59 PDT -> 2026-06
+  assert.equal(formatBillingMonth(Date.parse('2026-07-01T06:59:59Z'), 'America/Los_Angeles'), '2026-06');
+  assert.equal(formatBillingMonth(Date.parse('2026-07-01T07:00:00Z'), 'America/Los_Angeles'), '2026-07');
+
+  // Reset stays in December at 07:30Z on Jan 1 (23:30 PST) and rolls over at 08:05Z (00:05 PST)
+  const f = fakes();
+  let t = Date.parse('2026-12-31T20:00:00Z');
+  const app = makeApp({ ...cfg, velocityCapUsd: 0 }, f.store, f.group, () => t);
+  await app.handleEntry(entry(12, { timestamp: new Date(t).toISOString() }));
+  assert.ok(f.members.has('alice@example.edu'));
+
+  t = Date.parse('2027-01-01T07:30:00Z'); // Still Dec 31 23:30 PST!
+  const beforeMidnightPt = await app.reset();
+  assert.equal(beforeMidnightPt.closed, 0);
+  assert.ok(f.members.has('alice@example.edu'));
+
+  t = Date.parse('2027-01-01T08:05:00Z'); // Jan 1 00:05 PST!
+  const afterMidnightPt = await app.reset();
+  assert.equal(afterMidnightPt.closed, 1);
+  assert.equal(afterMidnightPt.removed, 1);
+  assert.equal(f.members.size, 0);
+});
+
+test('Idea 2: optional WEEKLY_QUOTA_CAP_USD caps weekly in-quota pool usage with capReason=weekly and auto-releases on next 7d window', async () => {
+  const anchorSec = Math.floor(Date.parse('2026-12-07T16:00:00Z') / 1000);
+  const { cfg: wkCfg, errors } = loadConfig({
+    ...env,
+    MONTHLY_CAP_USD: '50',
+    WEEKLY_QUOTA_CAP_USD: '8',
+    WEEKLY_WINDOW_ANCHOR_EPOCH_SEC: String(anchorSec),
+    VELOCITY_CAP_USD: '0',
+  });
+  assert.equal(errors.length, 0);
+
+  const f = fakes();
+  let t = Date.parse('2026-12-10T18:00:00Z');
+  const app = makeApp(wkCfg, f.store, f.group, () => t);
+
+  // 3P spend ($6) goes to overage/thirdParty, NOT weeklyInQuotaUsd -> should NOT trip weekly pool cap
+  const r3p = await app.handleEntry(
+    entry(6, {
+      timestamp: new Date(t).toISOString(),
+      labels: { user_id: 'user:alice@example.edu', model: 'claude-sonnet-5-5', model_provider: 'anthropic' },
+      jsonPayload: { metadata: { quotaType: 'REGULAR_QUOTA', estimatedPaygCostUsd: 6 } },
+    })
+  );
+  assert.equal(r3p.action, 'none');
+  assert.equal(f.members.size, 0);
+
+  // 1P REGULAR_QUOTA spend ($9) crosses WEEKLY_QUOTA_CAP_USD ($8) while monthly total ($15) < $50 -> capReason='weekly'
+  const r1p = await app.handleEntry(
+    entry(9, {
+      timestamp: new Date(t).toISOString(),
+      labels: { user_id: 'user:alice@example.edu', model: 'gemini-3.8-flash' },
+      jsonPayload: { metadata: { quotaType: 'REGULAR_QUOTA', estimatedPaygCostUsd: 9 } },
+    })
+  );
+  assert.equal(r1p.action, 'cap');
+  assert.equal(r1p.capReason, 'weekly');
+  assert.ok(f.members.has('alice@example.edu'));
+  const doc = f.docs.get('usage/2026-12_alice@example.edu');
+  assert.equal(doc.capReason, 'weekly');
+  assert.equal(doc.inQuotaUsd, 9);
+  assert.equal(doc.overageUsd, 6);
+  assert.equal(doc.thirdPartyUsd, 6);
+
+  // Sweep before 7-day window expires keeps Alice blocked
+  t = Date.parse('2026-12-14T15:00:00Z');
+  assert.equal((await app.sweep()).released, 0);
+  assert.ok(f.members.has('alice@example.edu'));
+
+  // Once the floating 7-day window rolls over (2026-12-14T16:00:00Z + 5m), sweep auto-releases Alice!
+  t = Date.parse('2026-12-14T16:05:00Z');
+  assert.notEqual(formatBillingWeekKey(Date.parse('2026-12-10T18:00:00Z'), 'America/Los_Angeles', anchorSec), formatBillingWeekKey(t, 'America/Los_Angeles', anchorSec));
+  const swAfter = await app.sweep();
+  assert.equal(swAfter.released, 1);
+  assert.equal(f.members.size, 0);
+  assert.equal(doc.state, 'ok');
+
+  // fetchRatev2WindowAnchor picks dominant active bucket and ignores expired buckets
+  const nowTestMs = Date.parse('2026-12-17T21:00:00Z');
+  const expiredStart = Math.floor(Date.parse('2026-12-09T20:00:00Z') / 1000);
+  const activeStart = Math.floor(Date.parse('2026-12-14T16:37:14Z') / 1000);
+  const anchor = await fetchRatev2WindowAnchor('demo-project', nowTestMs, async () => ({
+    ok: true,
+    status: 200,
+    json: {
+      timeSeries: [
+        { metric: { labels: { window_start_time: String(expiredStart) } }, points: [{ value: { int64Value: '9999999' } }] },
+        { metric: { labels: { window_start_time: String(activeStart) } }, points: [{ value: { int64Value: '850609' } }] },
+      ],
+    },
+  }));
+  assert.equal(anchor.windowStartSec, activeStart);
+  assert.equal(anchor.windowResetAt, '2026-12-21T16:37:14.000Z');
+});
+
+test('Idea 4: cycle-scoped reset offsets + opt-in POST /admin/unblock (403 disabled, auth/CSRF/Content-Type, group & WIF release, immutable audit_log)', async () => {
+  // 1. Disabled by default when ADMIN_EMAILS is unset -> fail-closed 403
+  const fOff = fakes();
+  const appOff = makeApp({ ...cfg, velocityCapUsd: 0 }, fOff.store, fOff.group, () => T0);
+  const srvOff = makeServer(appOff);
+  await new Promise((resolve) => srvOff.listen(0, '127.0.0.1', resolve));
+  try {
+    const rDisabled = await httpReq(
+      srvOff.address().port,
+      'POST',
+      '/admin/unblock',
+      {
+        'x-goog-authenticated-user-email': 'accounts.google.com:finops@example.edu',
+        'x-requested-with': 'agy-finops',
+        'content-type': 'application/json',
+      },
+      { user: 'alice@example.edu' }
+    );
+    assert.equal(rDisabled.status, 403);
+  } finally {
+    await new Promise((resolve) => srvOff.close(resolve));
+  }
+
+  // 2. Enabled with ADMIN_EMAILS in auto mixed-fleet mode
+  const { cfg: adminCfg, errors } = loadConfig({
+    ...env,
+    MONTHLY_CAP_USD: '10',
+    WEEKLY_QUOTA_CAP_USD: '10',
+    VELOCITY_CAP_USD: '0',
+    ENFORCEMENT_BACKEND: 'auto',
+    WIF_POOL_ID: 'state-entra',
+    ADMIN_EMAILS: 'finops@example.edu',
+  });
+  assert.equal(errors.length, 0);
+
+  const f = fakes();
+  const deniedPrincipals = new Set();
+  const fakeDenyPolicy = {
+    async add(p) { deniedPrincipals.add(p); },
+    async remove(p) { deniedPrincipals.delete(p); },
+    async members() { return [...deniedPrincipals]; },
+  };
+  let t = T0;
+  const app = makeApp(adminCfg, f.store, f.group, () => t, undefined, fakeDenyPolicy);
+
+  const wifUser = 'principal://iam.googleapis.com/locations/global/workforcePools/state-entra/subject/dana@agency.gov';
+  await app.handleEntry(entry(12.5, { labels: { user_id: 'user:alice@example.edu', model: 'gemini-3.8-flash' } }));
+  await app.handleEntry(entry(14.0, { labels: { user_id: wifUser, model: 'claude-sonnet-5-5', model_provider: 'anthropic' } }));
+  assert.ok(f.members.has('alice@example.edu'));
+  assert.ok(deniedPrincipals.has(wifUser));
+
+  const srv = makeServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  try {
+    // Missing IAP header -> 401
+    assert.equal((await httpReq(port, 'POST', '/admin/unblock', { 'x-requested-with': 'agy-finops', 'content-type': 'application/json' }, { user: 'alice@example.edu' })).status, 401);
+    // Non-admin IAP caller -> 403
+    assert.equal(
+      (await httpReq(port, 'POST', '/admin/unblock', {
+        'x-goog-authenticated-user-email': 'accounts.google.com:alice@example.edu',
+        'x-requested-with': 'agy-finops',
+        'content-type': 'application/json',
+      }, { user: 'alice@example.edu' })).status,
+      403
+    );
+    // Missing CSRF header -> 403
+    assert.equal(
+      (await httpReq(port, 'POST', '/admin/unblock', {
+        'x-goog-authenticated-user-email': 'accounts.google.com:finops@example.edu',
+        'content-type': 'application/json',
+      }, { user: 'alice@example.edu' })).status,
+      403
+    );
+    // Wrong Content-Type -> 415
+    assert.equal(
+      (await httpReq(port, 'POST', '/admin/unblock', {
+        'x-goog-authenticated-user-email': 'accounts.google.com:finops@example.edu',
+        'x-requested-with': 'agy-finops',
+        'content-type': 'text/plain',
+      }, JSON.stringify({ user: 'alice@example.edu' }))).status,
+      415
+    );
+
+    // Valid admin unblock for Google user Alice
+    const rAlice = await httpReq(
+      port,
+      'POST',
+      '/admin/unblock',
+      {
+        'x-goog-authenticated-user-email': 'accounts.google.com:FinOps@Example.edu',
+        'x-requested-with': 'agy-finops',
+        'content-type': 'application/json',
+      },
+      { user: 'alice@example.edu', reason: 'Approved Q4 burst budget' }
+    );
+    assert.equal(rAlice.status, 200);
+    assert.equal(rAlice.body.ok, true);
+    assert.equal(rAlice.body.state, 'ok');
+    assert.equal(rAlice.body.historicalUsd, 12.5);
+    assert.equal(rAlice.body.resetOffsetMonthlyUsd, 12.5);
+    assert.equal(rAlice.body.effectiveMonthlyUsd, 0);
+    assert.equal(f.members.has('alice@example.edu'), false, 'Alice removed from Cloud Identity deny group');
+
+    // Immutable audit_log entry written
+    const auditDoc = f.docs.get(`audit_log/${rAlice.body.auditId}`);
+    assert.ok(auditDoc);
+    assert.equal(auditDoc.actor, 'finops@example.edu');
+    assert.equal(auditDoc.targetUser, 'alice@example.edu');
+    assert.equal(auditDoc.historicalUsd, 12.5);
+    assert.equal(auditDoc.reason, 'Approved Q4 burst budget');
+
+    // GET /me shows effectiveMonthlyUsd=0 (0%) while preserving exact historical usd=12.5 & inQuotaUsd=12.5
+    const meAlice = await httpGet(port, '/me', { 'x-goog-authenticated-user-email': 'accounts.google.com:alice@example.edu' });
+    assert.equal(meAlice.status, 200);
+    assert.equal(meAlice.body.usd, 12.5);
+    assert.equal(meAlice.body.inQuotaUsd, 12.5);
+    assert.equal(meAlice.body.effectiveMonthlyUsd, 0);
+    assert.equal(meAlice.body.resetOffsetMonthlyUsd, 12.5);
+    assert.equal(meAlice.body.percent, 0);
+    assert.equal(meAlice.body.state, 'ok');
+
+    // Alice spends $4 more -> historical usd=16.5, effectiveMonthlyUsd=4.0 -> NOT re-capped yet!
+    const rMore = await app.handleEntry(entry(4.0, { labels: { user_id: 'user:alice@example.edu', model: 'gemini-3.8-flash' } }));
+    assert.equal(rMore.action, 'none');
+    assert.equal(f.members.has('alice@example.edu'), false);
+    const docAlice = f.docs.get('usage/2026-12_alice@example.edu');
+    assert.equal(docAlice.usd, 16.5);
+    assert.equal(docAlice.effectiveMonthlyUsd, 4);
+
+    // Cycle-scoped offset is automatically ignored when next month/week cycle starts
+    const nextMonthMeters = computeEffectiveMeters(docAlice, '2027-01', 'w_20270104');
+    assert.equal(nextMonthMeters.activeMonthlyOffset, 0);
+    assert.equal(nextMonthMeters.activeWeeklyOffset, 0);
+
+    // Valid admin unblock for WIF user Dana -> removes from IAM v2 deny policy & preserves overage/3P spend
+    const rDana = await httpReq(
+      port,
+      'POST',
+      '/admin/unblock',
+      {
+        'x-goog-authenticated-user-email': 'accounts.google.com:finops@example.edu',
+        'x-requested-with': 'agy-finops',
+        'content-type': 'application/json',
+      },
+      { user: wifUser, reason: 'WIF top-up approved' }
+    );
+    assert.equal(rDana.status, 200);
+    assert.equal(deniedPrincipals.has(wifUser), false, 'WIF user removed from IAM v2 deny policy');
+    const docDana = f.docs.get('usage/2026-12_wif_state-entra_dana@agency.gov');
+    assert.equal(docDana.usd, 14);
+    assert.equal(docDana.overageUsd, 14);
+    assert.equal(docDana.thirdPartyUsd, 14);
+    assert.equal(docDana.effectiveMonthlyUsd, 0);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+  }
 });

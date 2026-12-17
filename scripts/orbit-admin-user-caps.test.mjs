@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 import {
+  formatBillingMonthTz,
+  parseRatev2PooledQuota,
   parseUserCapsDocuments,
   parseUserCapsStatusDoc,
 } from '../layer2-packs/orbit-admin/sidecars/orbit-admin/hub_client.mjs';
@@ -141,7 +143,7 @@ async function mountOrbitAdminTokenomics(dashboardPayload) {
 
   const rootEl = new FakeNode('html');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  const suiteVersion = verMatch ? verMatch[1] : '1.5.2';
+  const suiteVersion = verMatch ? verMatch[1] : '1.5.3';
   rootEl.setAttribute('data-version', suiteVersion);
   const body = new FakeNode('body');
   rootEl.appendChild(body);
@@ -253,6 +255,7 @@ async function mountOrbitAdminTokenomics(dashboardPayload) {
 
 function makeDashboardPayload({
   userCaps,
+  pooledQuota = null,
   spendCaps = { available: false, status: 'permission-denied', aiPlatformCap: null, cloudRunCap: null, projectBudgets: [] },
   baicUsers = [],
   currentMonth = new Date().toISOString().slice(0, 7),
@@ -272,11 +275,40 @@ function makeDashboardPayload({
       perUserTokenLogs: baicUsers.length > 0,
       perUserTokenMode: baicUsers.length > 0 ? 'bq-sink' : 'unconfigured',
       spendCaps: Boolean(spendCaps && spendCaps.available),
+      pooledQuota: Boolean(pooledQuota && pooledQuota.available),
       userCaps: Boolean(userCaps && userCaps.available),
       userCapsMode: userCaps && userCaps.available ? userCaps.mode : 'not-set-up',
       userCapsStale: Boolean(userCaps && userCaps.stale),
     },
     sections: {
+      adoption: {
+        available: true,
+        provisionedSeats: 100,
+        paidSeats: 100,
+        trialSeats: 0,
+        assignedSeats: 80,
+        active30dUsers: 50,
+        active90dUsers: 65,
+        activationPct: 80,
+        cloudRunServiceCount: 2,
+      },
+      spend: {
+        available: true,
+        billingEnabled: true,
+        billingAccount: '012345-ABCDEF-678901',
+        activeSeats: 100,
+        paidSeats: 100,
+        trialSeats: 0,
+        activeLicenseConfigs: 1,
+        maximumBytesBilled: 1073741824,
+        cloudRunServiceCount: 2,
+        iapEnabledCount: 2,
+        defaultComputeSaCount: 0,
+        licenseConfigs: [],
+        spendCaps,
+        pooledQuota,
+        userCaps,
+      },
       tokenomics: {
         windowDays: 30,
         billingEnabled: true,
@@ -294,6 +326,7 @@ function makeDashboardPayload({
         unifiedModels: [],
         combinedTotalTokens: 0,
         spendCaps,
+        pooledQuota,
         userCaps: userCaps || {
           available: false,
           status: 'not-set-up',
@@ -637,5 +670,180 @@ describe('Orbit Admin Tokenomics User Caps DOM rendering', () => {
     assert.ok(document.getElementById('user-caps-leaderboard'), 'User Caps card should render alongside log-based table');
     assert.match(textOf(body), /Per-User Token, WTU & Est\. PayGo Cost/);
     assert.match(textOf(document.getElementById('user-caps-leaderboard')), /\$3\.20 of \$25/);
+  });
+
+  it('renders live ratev2 Org Pooled WTU % & floating 7-day reset clock in Tokenomics and Dashboards -> Usage & Spend, plus v1.5.3 cycle-scoped reset & weekly/3P columns', async () => {
+    const nowMs = Date.parse('2026-12-17T21:00:00Z');
+    const expiredStart = Math.floor(Date.parse('2026-12-09T20:00:00Z') / 1000);
+    const activeStart = Math.floor(Date.parse('2026-12-14T16:37:14Z') / 1000);
+    const parsedQuota = parseRatev2PooledQuota(
+      [
+        {
+          tierId: 'enterprise_plus',
+          tierLabel: 'Enterprise Plus',
+          usageRes: {
+            ok: true,
+            status: 200,
+            data: {
+              timeSeries: [
+                {
+                  metric: { labels: { window_size: '7d', window_start_time: String(expiredStart), regional_location: 'global', limit_name: 'AgenticWtuTierEnterprisePlusPPWeeklyRegional' } },
+                  points: [{ interval: { endTime: '2026-12-16T20:00:00Z' }, value: { int64Value: '9999999' } }],
+                },
+                {
+                  metric: { labels: { window_size: '7d', window_start_time: String(activeStart), regional_location: 'global', limit_name: 'AgenticWtuTierEnterprisePlusPPWeeklyRegional' } },
+                  points: [{ interval: { endTime: '2026-12-17T21:00:00Z' }, value: { int64Value: '15000000' } }],
+                },
+                {
+                  metric: { labels: { window_size: '7d', window_start_time: String(activeStart + 1), regional_location: 'global', limit_name: 'AgenticWtuTierEnterprisePlusPPWeeklyRegional' } },
+                  points: [{ interval: { endTime: '2026-12-17T21:00:00Z' }, value: { int64Value: '500000' } }],
+                },
+              ],
+            },
+          },
+          limitRes: {
+            ok: true,
+            status: 200,
+            data: {
+              timeSeries: [
+                {
+                  metric: { labels: { window_size: '7d', regional_location: 'global', limit_name: 'AgenticWtuTierEnterprisePlusPPWeeklyRegional' } },
+                  points: [{ interval: { endTime: '2026-12-14T20:00:00Z' }, value: { int64Value: '75000000' } }],
+                },
+              ],
+            },
+          },
+        },
+        {
+          tierId: 'enterprise_standard',
+          tierLabel: 'Enterprise Standard',
+          usageRes: { ok: true, status: 200, data: { timeSeries: [] } },
+          limitRes: {
+            ok: true,
+            status: 200,
+            data: {
+              timeSeries: [
+                {
+                  metric: { labels: { window_size: '7d', regional_location: 'global', limit_name: 'AgenticWtuTierEnterpriseStandardPPWeeklyRegional' } },
+                  points: [{ interval: { endTime: '2026-12-14T20:00:00Z' }, value: { int64Value: '10000000' } }],
+                },
+              ],
+            },
+          },
+        },
+      ],
+      nowMs
+    );
+    assert.equal(parsedQuota.available, true);
+    assert.equal(parsedQuota.tiers.length, 2);
+    assert.equal(parsedQuota.tiers[0].netUsage, 15500000);
+    assert.equal(parsedQuota.tiers[0].limit, 75000000);
+    assert.equal(parsedQuota.tiers[0].utilizationPct, 20.67);
+    assert.equal(parsedQuota.tiers[0].windowResetAt, '2026-12-21T16:37:14.000Z');
+    assert.equal(parsedQuota.tiers[1].windowState, 'idle');
+    assert.equal(parsedQuota.tiers[1].limit, 10000000);
+
+    // Also verify PT billing month formatter & v1.5.3 Firestore field decoding
+    assert.equal(formatBillingMonthTz(Date.parse('2027-01-01T07:59:59Z'), 'America/Los_Angeles'), '2026-12');
+    assert.equal(formatBillingMonthTz(Date.parse('2027-01-01T08:00:00Z'), 'America/Los_Angeles'), '2027-01');
+    const parsedRows = parseUserCapsDocuments(
+      {
+        ok: true,
+        status: 200,
+        data: {
+          documents: [
+            {
+              name: `projects/p/databases/agy-spend-caps/documents/usage/${nowMonth}_dana@dot.state.gov`,
+              fields: {
+                user: { stringValue: 'dana@dot.state.gov' },
+                month: { stringValue: nowMonth },
+                usd: { doubleValue: 26.4 },
+                inQuotaUsd: { doubleValue: 18.0 },
+                overageUsd: { doubleValue: 8.4 },
+                thirdPartyUsd: { doubleValue: 8.4 },
+                weeklyInQuotaUsd: { doubleValue: 18.0 },
+                weekKey: { stringValue: 'w_20261214' },
+                resetOffsetMonthlyUsd: { doubleValue: 26.4 },
+                resetOffsetMonth: { stringValue: nowMonth },
+                state: { stringValue: 'ok' },
+                updatedAt: { timestampValue: freshIso },
+              },
+            },
+            {
+              name: `projects/p/databases/agy-spend-caps/documents/usage/${nowMonth}_erin@dot.state.gov`,
+              fields: {
+                user: { stringValue: 'erin@dot.state.gov' },
+                month: { stringValue: nowMonth },
+                usd: { doubleValue: 12.0 },
+                inQuotaUsd: { doubleValue: 12.0 },
+                weeklyInQuotaUsd: { doubleValue: 12.0 },
+                weekKey: { stringValue: 'w_20261214' },
+                resetOffsetMonthlyUsd: { doubleValue: 10.0 },
+                resetOffsetMonth: { stringValue: '2025-11' }, // stale prior-month offset MUST be ignored
+                state: { stringValue: 'capped' },
+                capReason: { stringValue: 'weekly' },
+                updatedAt: { timestampValue: freshIso },
+              },
+            },
+          ],
+        },
+      },
+      nowMonth,
+      'w_20261214'
+    );
+    assert.equal(parsedRows.length, 2);
+    assert.equal(parsedRows[0].effectiveMonthlyUsd, 0);
+    assert.equal(parsedRows[0].resetOffsetMonthlyUsd, 26.4);
+    assert.equal(parsedRows[0].thirdPartyUsd, 8.4);
+    assert.equal(parsedRows[1].effectiveMonthlyUsd, 12);
+    assert.equal(parsedRows[1].resetOffsetMonthlyUsd, 0);
+    assert.equal(parsedRows[1].capReason, 'weekly');
+
+    const payload = makeDashboardPayload({
+      currentMonth: nowMonth,
+      pooledQuota: parsedQuota,
+      userCaps: {
+        available: true,
+        status: 'configured',
+        currentMonth: nowMonth,
+        billingTimezone: 'America/Los_Angeles',
+        mode: 'enforce',
+        monthlyCapUsd: 25,
+        weeklyQuotaCapUsd: 10,
+        updatedAt: freshIso,
+        stale: false,
+        serviceStatusAvailable: true,
+        rows: parsedRows,
+      },
+    });
+
+    const { document, body } = await mountOrbitAdminTokenomics(payload);
+    const tokQuotaCard = document.getElementById('pooled-quota-tokenomics-card');
+    assert.ok(tokQuotaCard, 'Pooled WTU Quota card should render in Tokenomics');
+    const tokQuotaTxt = textOf(tokQuotaCard);
+    assert.match(tokQuotaTxt, /Org Pooled WTU Quota & Floating 7-Day Reset Clock/i);
+    assert.match(tokQuotaTxt, /Enterprise Plus/);
+    assert.match(tokQuotaTxt, /20\.7% used/);
+    assert.match(tokQuotaTxt, /Floating 7d window resets in/i);
+
+    const ucText = textOf(document.getElementById('user-caps-leaderboard'));
+    assert.match(ucText, /America\/Los_Angeles/);
+    assert.match(ucText, /Weekly pool cap \$10/);
+    assert.match(ucText, /\$0\.00 of \$25/);
+    assert.match(ucText, /Hist: \$26\.40 · Reset -\$26\.40/);
+    assert.match(ucText, /3P \$8\.40/);
+    assert.match(ucText, /weekly/);
+
+    // Switch to Dashboards -> Usage & Spend and confirm ratev2 panel renders there too!
+    const dashNav = document.querySelectorAll('.nav-pill').find((b) => b.getAttribute('data-tab') === 'dashboards');
+    dashNav.click();
+    await flushMicrotasks();
+    const spendChip = collect(body, (n) => n.tagName === 'BUTTON' && n.textContent.includes('Usage & Spend'))[0];
+    assert.ok(spendChip, 'Usage & Spend sub-tab chip should exist');
+    spendChip.click();
+    await flushMicrotasks();
+    const spendQuotaPanel = document.getElementById('pooled-quota-spend-panel');
+    assert.ok(spendQuotaPanel, 'Pooled WTU Quota panel should render in Dashboards -> Usage & Spend');
+    assert.match(textOf(spendQuotaPanel), /Enterprise Plus/);
   });
 });
