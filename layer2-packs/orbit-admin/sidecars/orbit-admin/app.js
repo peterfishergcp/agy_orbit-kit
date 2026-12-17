@@ -407,7 +407,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.2');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.3');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -1004,6 +1004,7 @@
       const pooledUsd = seats * softCap;
       const floorAdjusted = Math.max(floorUsd, pooledUsd);
       const totalTok = (Number(tm.totalInputTokens) || 0) + (Number(tm.totalOutputTokens) || 0);
+      const pooledQuotaNode = buildPooledQuotaPanel(sp.pooledQuota, 'pooled-quota-spend-panel');
       return el('div', { className: 'card' }, [
         el('div', { className: 'card-row' }, [
           el('h3', { className: 'card-title', text: 'Usage, Quota & Billing Posture · ' + projId }),
@@ -1031,6 +1032,7 @@
             el('div', { className: 'tele-kpi-sub', text: 'BQ query cap: ' + fmtBytes(sp.maximumBytesBilled || 1073741824) }),
           ]),
         ]),
+        pooledQuotaNode,
         el('div', { className: 'tele-chart-panel' }, [
           el('h4', { className: 'tele-chart-title', text: 'Cloud Run Governance & Cost Guardrail Summary' }),
           el('table', { className: 'data-table' }, [
@@ -1191,7 +1193,7 @@
     return (
       '/ob-admin-user-spend-caps Guide me step-by-step (read-only discovery first; print exact dry-run + rollback commands from assets/spend-cap/README.md and PAUSE for explicit confirmation before any mutation) through deploying a server-side cap, applied within minutes, for reseller or channel-billed project ' +
       p +
-      '. Note: stores the user\'s email and usage totals; never prompts, code or responses. Start in ENFORCEMENT_MODE=monitor, check inference_response usage entries, warn if jsonPayload.output is present, list existing project deny policies, and verify roles/iam.denyAdmin at the organization level.'
+      '. Note: stores the user\'s email and usage totals; never prompts, code or responses. Start in ENFORCEMENT_MODE=monitor with America/Los_Angeles billing reset, check inference_response usage entries, warn if jsonPayload.output is present, verify GCDS group exclusion if using Cloud Identity, list existing project deny policies, and verify roles/iam.denyAdmin at the organization level.'
     );
   }
 
@@ -1525,6 +1527,7 @@
         el('span', { className: src.traceBigQuery ? 'pill pill-ok' : 'pill pill-gold', text: (src.traceBigQuery ? 'Live: ' : 'Setup: ') + traceDs + '._AllSpans' }),
         el('span', { className: src.perUserTokenLogs ? 'pill pill-ok' : 'pill pill-gold', text: (src.perUserTokenLogs ? 'Live: ' : 'Setup: ') + 'Per-User Tokens' }),
         el('span', { className: src.spendCaps ? 'pill pill-ok' : 'pill pill-gold', text: (src.spendCaps ? 'Live: ' : 'Setup: ') + 'Spend Caps' }),
+        src.pooledQuota ? el('span', { className: 'pill pill-ok', text: 'Live: Pooled WTU (ratev2)' }) : null,
         el('span', { className: userCapsPillCls, text: userCapsPillText }),
         el('span', { className: src.billing ? 'pill pill-ok' : 'pill pill-gold', text: (src.billing ? 'Live: ' : 'Setup: ') + 'Billing' }),
       ];
@@ -2299,6 +2302,113 @@
       : fmtUsd(n);
   }
 
+  function fmtCountdownMs(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return 'now';
+    const totalMin = Math.floor(n / 60000);
+    const days = Math.floor(totalMin / 1440);
+    const hrs = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    if (days > 0) return days + 'd ' + hrs + 'h';
+    if (hrs > 0) return hrs + 'h ' + mins + 'm';
+    return Math.max(1, mins) + 'm';
+  }
+
+  function fmtPtTimestamp(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Los_Angeles',
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      }).format(d);
+    } catch {
+      return d.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+    }
+  }
+
+  function buildPooledQuotaPanel(pooledQuota, elementId) {
+    if (!pooledQuota || (!pooledQuota.available && pooledQuota.status !== 'live')) return null;
+    const tiers = Array.isArray(pooledQuota.tiers) ? pooledQuota.tiers : [];
+    if (tiers.length === 0) return null;
+
+    const tierRows = tiers.map((t) => {
+      const pct = Math.max(0, Math.min(100, Number(t.utilizationPct) || 0));
+      const barColor = pct >= 85 ? '#C1452C' : pct >= 60 ? '#D5A245' : '#1E7E4A';
+      const pctCls = pct >= 85 ? 'pill pill-err' : pct >= 60 ? 'pill pill-gold' : 'pill pill-ok';
+      const resetText =
+        t.windowState === 'active' && t.windowResetAt
+          ? 'Floating 7d window resets in ' +
+            fmtCountdownMs(t.msUntilReset) +
+            ' (' +
+            fmtPtTimestamp(t.windowResetAt) +
+            ') · Started ' +
+            fmtPtTimestamp(t.windowStartAt)
+          : 'Window idle (0 active WTU in current 7d window; floating reset clock starts on first call)';
+      return el('div', { style: { marginBottom: '12px' } }, [
+        el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap', marginBottom: '4px' } }, [
+          el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } }, [
+            el('strong', { text: t.tierLabel || t.tierId }),
+            el('span', { className: 'pill pill-soft', text: (t.location || 'global') + ' · ' + (t.windowSize || '7d') }),
+          ]),
+          el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+            el('span', {
+              className: 'muted',
+              style: { fontSize: '12px' },
+              title: fmtExact(t.netUsage || 0) + ' / ' + fmtExact(t.limit || 0) + ' WTU',
+              text: fmtCompact(t.netUsage || 0) + ' / ' + fmtCompact(t.limit || 0) + ' WTU',
+            }),
+            el('span', { className: pctCls, text: pct.toFixed(pct >= 10 ? 1 : 2) + '% used' }),
+          ]),
+        ]),
+        el(
+          'div',
+          {
+            style: {
+              width: '100%',
+              height: '8px',
+              borderRadius: '4px',
+              background: 'var(--ob-border, #dce2e8)',
+              overflow: 'hidden',
+              marginBottom: '4px',
+            },
+          },
+          [
+            el('div', {
+              style: {
+                width: Math.max(pct > 0 ? 1.5 : 0, Math.min(100, pct)) + '%',
+                height: '100%',
+                background: barColor,
+                borderRadius: '4px',
+              },
+            }),
+          ]
+        ),
+        el('div', { className: 'muted', style: { fontSize: '11.5px' }, title: t.windowResetAt || '', text: resetText }),
+      ]);
+    });
+
+    return el('div', { className: 'tele-chart-panel', id: elementId || 'pooled-quota-panel', style: { marginBottom: '12px' } }, [
+      el('div', { className: 'card-row', style: { gap: '8px', flexWrap: 'wrap', marginBottom: '8px' } }, [
+        el('h4', { className: 'tele-chart-title', style: { margin: '0' }, text: 'Org Pooled WTU Quota & Floating 7-Day Reset Clock (ratev2)' }),
+        el('span', {
+          className: 'pill pill-ok',
+          text:
+            'LIVE · ' +
+            Number(pooledQuota.overallUtilizationPct || 0).toFixed(2) +
+            '% pooled',
+        }),
+      ]),
+      ...tierRows,
+    ]);
+  }
+
   function renderTokenomics() {
     const guard = (state.agency && state.agency.config && state.agency.config.guardrails) || {};
     const floorUsd = Number(guard.monthlyCloudFloorUsd ?? 1500);
@@ -2309,8 +2419,10 @@
     const ge = (tok && tok.ge) || { available: false, totalCalls: 0, totalInputTokens: 0, totalOutputTokens: 0, totalTokens: 0, models: [] };
     const seats = (tok && tok.seats) || { provisioned: calcSeats, paid: 0, trial: 0, allTrial: false, activeConfigs: 0 };
     const caps = (tok && tok.spendCaps) || { available: false, status: 'unavailable', aiPlatformCap: null, cloudRunCap: null, projectBudgets: [] };
+    const livePooledQuota = (tok && tok.pooledQuota) || null;
     const uc = (tok && tok.userCaps) || {};
     const ucRawRows = Array.isArray(uc.rows) ? uc.rows : [];
+    const ucBillingTz = String(uc.billingTimezone || 'America/Los_Angeles');
     const currentMonthUtc = String(uc.currentMonth || new Date().toISOString().slice(0, 7));
     const ucMonthRows = ucRawRows.filter((r) => String((r && r.month) || '') === currentMonthUtc);
     const ucModeRaw = String(uc.mode || 'unknown').toLowerCase();
@@ -2318,6 +2430,10 @@
     const ucCapUsd =
       uc.monthlyCapUsd !== null && uc.monthlyCapUsd !== undefined && Number.isFinite(Number(uc.monthlyCapUsd))
         ? Number(uc.monthlyCapUsd)
+        : null;
+    const ucWeeklyCapUsd =
+      uc.weeklyQuotaCapUsd !== null && uc.weeklyQuotaCapUsd !== undefined && Number.isFinite(Number(uc.weeklyQuotaCapUsd)) && Number(uc.weeklyQuotaCapUsd) > 0
+        ? Number(uc.weeklyQuotaCapUsd)
         : null;
     const ucUpdatedMs = uc.updatedAt ? Date.parse(uc.updatedAt) : NaN;
     const ucIsStale = Boolean(uc.stale) || (Number.isFinite(ucUpdatedMs) ? Date.now() - ucUpdatedMs > 15 * 60 * 1000 : false);
@@ -2514,6 +2630,11 @@
       ])
     );
 
+    const pooledQuotaCard = buildPooledQuotaPanel(livePooledQuota, 'pooled-quota-tokenomics-card');
+    if (pooledQuotaCard) {
+      nodes.push(el('div', { className: 'card' }, [pooledQuotaCard]));
+    }
+
     const buildUserCapsCard = (rows, isFallback) => {
       const modePillCls = ucMode === 'enforce' ? 'pill pill-err' : ucMode === 'monitor' ? 'pill pill-gold' : 'pill pill-soft';
       const modePillTxt =
@@ -2533,6 +2654,9 @@
       ];
       if (ucIsStale) {
         headerBadges.push(el('span', { className: 'pill pill-gold', id: 'user-caps-stale-badge', text: 'Service not reporting' }));
+      }
+      if (ucWeeklyCapUsd !== null) {
+        headerBadges.push(el('span', { className: 'pill pill-soft', id: 'user-caps-weekly-badge', text: 'Weekly pool cap ' + fmtCapUsd(ucWeeklyCapUsd) }));
       }
       headerBadges.push(
         el('span', {
@@ -2566,8 +2690,10 @@
                 (isFallback
                   ? 'Firestore agy-spend-caps (shown while log-based per-user rows are empty or zero-retention exclusion is active). '
                   : 'Firestore agy-spend-caps/usage & status/service. ') +
-                'Current UTC month (' +
+                'Billing cycle ' +
                 currentMonthUtc +
+                ' (' +
+                ucBillingTz +
                 ') only. Server-side cap, applied within minutes; stores the user\'s email and usage totals; never prompts, code or responses.',
             }),
           ]),
@@ -2581,6 +2707,8 @@
                     el('th', { text: 'User' }),
                     el('th', { text: 'Month' }),
                     el('th', { text: 'Spend vs default cap (' + currentMonthUtc + ')' }),
+                    el('th', { text: 'Weekly Pool' }),
+                    el('th', { text: 'Overage / 3P' }),
                     el('th', { text: 'State' }),
                     el('th', { text: 'WTU' }),
                     el('th', { text: 'Tokens' }),
@@ -2594,21 +2722,59 @@
                   rows.map((r) => {
                     const st = String((r && r.state) || 'ok').toLowerCase();
                     const stCls = st === 'capped' ? 'pill pill-err' : st === 'cooldown' ? 'pill pill-gold' : 'pill pill-ok';
+                    const rawUsd = Number((r && r.usd) || 0);
+                    const resetOffsetMonthly = Number((r && r.resetOffsetMonthlyUsd) || 0);
+                    const effUsd =
+                      r && r.effectiveMonthlyUsd !== undefined && Number.isFinite(Number(r.effectiveMonthlyUsd))
+                        ? Number(r.effectiveMonthlyUsd)
+                        : Math.max(0, rawUsd - resetOffsetMonthly);
                     const spendText =
                       ucCapUsd !== null
-                        ? fmtUsd(r.usd || 0) + ' of ' + fmtCapUsd(ucCapUsd)
-                        : fmtUsd(r.usd || 0) + ' (default cap unknown)';
+                        ? fmtUsd(effUsd) + ' of ' + fmtCapUsd(ucCapUsd)
+                        : fmtUsd(effUsd) + ' (default cap unknown)';
+                    const spendCellNodes = [el('div', { style: { fontWeight: '600' }, text: spendText })];
+                    if (resetOffsetMonthly > 0) {
+                      spendCellNodes.push(
+                        el('div', {
+                          className: 'muted',
+                          style: { fontSize: '11px' },
+                          text: 'Hist: ' + fmtUsd(rawUsd) + ' · Reset -' + fmtUsd(resetOffsetMonthly),
+                        })
+                      );
+                    }
+                    const weeklyUsd = Number((r && r.weeklyInQuotaUsd) || 0);
+                    const weeklyText =
+                      ucWeeklyCapUsd !== null
+                        ? fmtUsd(weeklyUsd) + ' / ' + fmtCapUsd(ucWeeklyCapUsd)
+                        : weeklyUsd > 0
+                        ? fmtUsd(weeklyUsd)
+                        : '--';
+                    const overageUsd = Number((r && r.overageUsd) || 0);
+                    const thirdPartyUsd = Number((r && r.thirdPartyUsd) || 0);
+                    const overageText =
+                      overageUsd > 0 || thirdPartyUsd > 0
+                        ? fmtUsd(overageUsd) + (thirdPartyUsd > 0 ? ' (3P ' + fmtUsd(thirdPartyUsd) + ')' : '')
+                        : '$0.00';
+                    const capReason = String((r && r.capReason) || '').toLowerCase();
+                    const stateCellNodes = [
+                      el('span', {
+                        className: stCls,
+                        title: r.cooldownUntil ? 'Cooldown until ' + r.cooldownUntil : undefined,
+                        text: st,
+                      }),
+                    ];
+                    if (capReason && (st === 'capped' || st === 'cooldown')) {
+                      stateCellNodes.push(
+                        el('div', { className: 'muted', style: { fontSize: '10.5px', marginTop: '2px' }, text: capReason })
+                      );
+                    }
                     return el('tr', null, [
                       el('td', { text: r.user || '--' }),
                       el('td', { text: r.month || '--' }),
-                      el('td', { style: { fontWeight: '600' }, text: spendText }),
-                      el('td', null, [
-                        el('span', {
-                          className: stCls,
-                          title: r.cooldownUntil ? 'Cooldown until ' + r.cooldownUntil : undefined,
-                          text: st,
-                        }),
-                      ]),
+                      el('td', null, spendCellNodes),
+                      el('td', { text: weeklyText }),
+                      el('td', { text: overageText }),
+                      el('td', null, stateCellNodes),
                       el('td', { text: fmtExact(Math.round(r.wtu || 0)) }),
                       el('td', { text: fmtCompact(r.tokens || 0) }),
                       el('td', { text: fmtExact(r.calls || 0) }),
@@ -3179,7 +3345,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.2') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.3') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -3278,7 +3444,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.5.2' }),
+                    el('td', { text: s.version || '1.5.3' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3490,7 +3656,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.5.2';
+    const localSuiteVer = (state && state.suiteVersion) || '1.5.3';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3504,7 +3670,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.2') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.3') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,

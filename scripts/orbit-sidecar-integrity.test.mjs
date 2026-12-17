@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit tests for Orbit Kit v1.5.2 fixes:
+ * Unit tests for Orbit Kit v1.5.3 fixes:
  *   1. sidecar_common.js: apiGet/apiPost prefer window.sidecar.fetch (sends X-Sidecar-Token),
  *      fall back to window.fetch, and parse non-JSON / non-2xx responses defensively without throwing SyntaxError.
  *   2. orbit-admin/app.js: catch (err) blocks in refreshHubOverview, refreshLiveTelemetry,
@@ -211,7 +211,7 @@ describe('orbit-admin/app.js real error surfacing on sidecar bridge failures', (
 
     const rootEl = new FakeNode('html');
     const verMatch = html.match(/data-version=["']([^"']+)["']/);
-    const suiteVersion = verMatch ? verMatch[1] : '1.5.2';
+    const suiteVersion = verMatch ? verMatch[1] : '1.5.3';
     rootEl.setAttribute('data-version', suiteVersion);
     const body = new FakeNode('body');
     rootEl.appendChild(body);
