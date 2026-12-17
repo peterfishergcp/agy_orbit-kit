@@ -117,354 +117,20 @@
   let sandboxActionBusy = false;
   let sandboxAuditFilter = 'all';
 
-  // Zero-gcloud Browser OAuth UI state (strictly status metadata; tokens NEVER enter DOM or storage)
-  let authPendingUrl = '';
-  let authClientSetupOpen = false;
-  let authClientIdDraft = '';
-  let authBusy = false;
-  let authPollTimer = null;
-
   const viewRoot = document.getElementById('view-root');
   const projectSelect = document.getElementById('project-select');
-  const authControlsEl = document.getElementById('auth-controls');
-  const OAUTH_CLIENT_ID_RE = /^[0-9]{6,20}-[a-z0-9-]{8,80}\.apps\.googleusercontent\.com$/;
 
   function getAuthStatus() {
     return (state && state.authStatus && typeof state.authStatus === 'object') ? state.authStatus : {
       signedIn: false,
-      browserSignedIn: false,
       email: '',
       source: 'none',
-      pending: false,
-      oauthConfigured: false,
-      oauthClientId: '',
-      wifProvider: '',
-      lastError: '',
+      gcloudCommand: 'gcloud',
+      adcPresent: false,
       diagnostics: [],
       caPathsLoaded: [],
       proxyDetected: false,
     };
-  }
-
-  function validateGoogleOAuthUrl(rawUrl) {
-    if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
-    try {
-      const u = new URL(rawUrl.trim());
-      if (u.protocol !== 'https:' || u.hostname !== 'accounts.google.com' || u.pathname !== '/o/oauth2/v2/auth') {
-        return '';
-      }
-      return u.toString();
-    } catch {
-      return '';
-    }
-  }
-
-  function openGoogleOAuthUrl(rawUrl) {
-    const safeUrl = validateGoogleOAuthUrl(rawUrl);
-    if (!safeUrl) {
-      UI.showToast('Blocked non-Google OAuth URL.');
-      return false;
-    }
-    if (window.sidecar && window.sidecar.ui && typeof window.sidecar.ui.openExternal === 'function') {
-      window.sidecar.ui.openExternal(safeUrl);
-      UI.showToast('Opened Google sign-in in your browser (127.0.0.1 PKCE loopback).');
-      return true;
-    }
-    if (typeof window.open === 'function') {
-      window.open(safeUrl, '_blank', 'noopener,noreferrer');
-      UI.showToast('Opened Google sign-in in your browser.');
-      return true;
-    }
-    UI.showToast('Copy the Google sign-in URL below to complete authentication.');
-    return false;
-  }
-
-  function stopAuthPolling() {
-    if (authPollTimer) {
-      clearInterval(authPollTimer);
-      authPollTimer = null;
-    }
-  }
-
-  function startAuthPolling() {
-    stopAuthPolling();
-    if (typeof setInterval !== 'function') return;
-    authPollTimer = setInterval(async () => {
-      try {
-        const res = await UI.apiGet('/api/auth/status');
-        if (res && res.ok && res.authStatus) {
-          if (state) state.authStatus = res.authStatus;
-          if (res.authStatus.browserSignedIn) {
-            stopAuthPolling();
-            authPendingUrl = '';
-            authClientSetupOpen = false;
-            UI.showToast('Signed in as ' + (res.authStatus.email || 'admin') + ' (Browser OAuth, zero gcloud).');
-            renderAuthControls();
-            render();
-            if (activeProject) refreshAllDashboards(activeProject, telemetryWindowDays, true);
-            return;
-          }
-          if (!res.authStatus.pending) {
-            stopAuthPolling();
-            authPendingUrl = '';
-            if (res.authStatus.lastError) UI.showToast(res.authStatus.lastError);
-            renderAuthControls();
-            render();
-          }
-        }
-      } catch {
-        stopAuthPolling();
-      }
-    }, 1500);
-  }
-
-  async function startGoogleBrowserSignIn(explicitClientId) {
-    const auth = getAuthStatus();
-    const cid = String(explicitClientId || '').trim();
-    if (!cid && !auth.oauthConfigured) {
-      authClientSetupOpen = true;
-      authClientIdDraft = (state && state.agency && state.agency.config && state.agency.config.gcp && state.agency.config.gcp.oauthClientId) || '';
-      UI.showToast('Enter your agency OAuth 2.0 Desktop Client ID to enable zero-gcloud sign-in.');
-      render();
-      return;
-    }
-    authBusy = true;
-    renderAuthControls();
-    try {
-      const res = await UI.apiPost('/api/auth/browser/start', cid ? { clientId: cid } : {});
-      if (res && res.authStatus && state) state.authStatus = res.authStatus;
-      if (res && res.ok && res.authUrl) {
-        const safeUrl = validateGoogleOAuthUrl(res.authUrl);
-        if (!safeUrl) {
-          UI.showToast('Received unexpected OAuth endpoint from sidecar.');
-          return;
-        }
-        authPendingUrl = safeUrl;
-        authClientSetupOpen = false;
-        openGoogleOAuthUrl(safeUrl);
-        startAuthPolling();
-      } else {
-        UI.showToast((res && res.error) || 'Could not start browser sign-in.');
-      }
-    } catch (err) {
-      UI.showToast(formatBridgeError('/api/auth/browser/start', err));
-    } finally {
-      authBusy = false;
-      renderAuthControls();
-      render();
-    }
-  }
-
-  async function cancelGoogleBrowserSignIn() {
-    stopAuthPolling();
-    authPendingUrl = '';
-    try {
-      const res = await UI.apiPost('/api/auth/browser/cancel', {});
-      if (res && res.authStatus && state) state.authStatus = res.authStatus;
-    } catch {}
-    UI.showToast('Cancelled pending browser sign-in.');
-    renderAuthControls();
-    render();
-  }
-
-  async function signOutGoogleSession() {
-    stopAuthPolling();
-    authPendingUrl = '';
-    authBusy = true;
-    renderAuthControls();
-    try {
-      const res = await UI.apiPost('/api/auth/signout', { revoke: false });
-      if (res && res.authStatus && state) state.authStatus = res.authStatus;
-      projectDashState = { loading: false, error: '', data: null, key: '' };
-      telemetryState = { loading: false, error: '', data: null, key: '' };
-      sandboxFleetState = { loading: false, error: '', data: null, key: '' };
-      hubOverview = null;
-      UI.showToast('Signed out of Orbit Admin browser session (tokens cleared from process memory).');
-    } catch (err) {
-      UI.showToast(formatBridgeError('/api/auth/signout', err));
-    } finally {
-      authBusy = false;
-      renderAuthControls();
-      render();
-    }
-  }
-
-  function renderAuthControls() {
-    if (!authControlsEl) return;
-    const auth = getAuthStatus();
-    const items = [];
-    if (auth.browserSignedIn) {
-      items.push(
-        el('span', {
-          className: 'pill pill-ok',
-          'data-auth-pill': 'browser-oauth',
-          title: 'Signed in via zero-gcloud OAuth 2.0 PKCE loopback (in-memory only, never written to disk)',
-          text: (auth.email || 'Signed in') + ' · Browser OAuth',
-        }),
-        el('button', {
-          type: 'button',
-          className: 'btn',
-          'data-cta': 'auth-signout',
-          disabled: authBusy,
-          text: authBusy ? 'Signing out...' : 'Sign out',
-          onClick: () => signOutGoogleSession(),
-        })
-      );
-    } else {
-      if (auth.signedIn) {
-        items.push(
-          el('span', {
-            className: 'pill pill-soft',
-            'data-auth-pill': auth.source || 'session',
-            title: 'Active workstation credential fallback (' + (auth.source || 'gcloud') + ')',
-            text: (auth.email ? auth.email + ' · ' : '') + (auth.source || 'gcloud'),
-          })
-        );
-      }
-      items.push(
-        el('button', {
-          type: 'button',
-          className: auth.pending ? 'btn btn-primary' : 'btn',
-          'data-cta': 'auth-browser-signin',
-          disabled: authBusy,
-          title: 'Zero-gcloud OAuth 2.0 PKCE sign-in in Chrome/Edge (access token stays strictly in Node process memory)',
-          text: auth.pending ? 'Waiting for Browser...' : authBusy ? 'Starting...' : 'Sign in with Google',
-          onClick: () => startGoogleBrowserSignIn(),
-        })
-      );
-    }
-    authControlsEl.replaceChildren(...items);
-  }
-
-  function buildAuthBannerNode() {
-    const auth = getAuthStatus();
-    const parts = [];
-
-    if (authPendingUrl || auth.pending) {
-      parts.push(
-        el('div', { className: 'card card-row', 'data-auth-banner': 'pending' }, [
-          el('div', null, [
-            el('strong', { text: 'Waiting for Google sign-in in your browser (127.0.0.1 PKCE loopback)...' }),
-            el('div', {
-              className: 'muted',
-              text: 'Complete sign-in in Chrome or Edge. Access tokens remain strictly in local Node memory and are never written to disk.',
-            }),
-          ]),
-          el('div', { className: 'header-actions' }, [
-            authPendingUrl
-              ? el('button', {
-                  type: 'button',
-                  className: 'btn btn-primary',
-                  'data-cta': 'auth-reopen-browser',
-                  text: 'Open Browser Again',
-                  onClick: () => openGoogleOAuthUrl(authPendingUrl),
-                })
-              : null,
-            authPendingUrl
-              ? el('button', {
-                  type: 'button',
-                  className: 'btn',
-                  'data-cta': 'auth-copy-url',
-                  text: 'Copy Sign-In URL',
-                  onClick: () => UI.copyText(authPendingUrl, 'Copied Google OAuth sign-in URL.'),
-                })
-              : null,
-            el('button', {
-              type: 'button',
-              className: 'btn',
-              'data-cta': 'auth-cancel-pending',
-              text: 'Cancel',
-              onClick: () => cancelGoogleBrowserSignIn(),
-            }),
-          ]),
-        ])
-      );
-    }
-
-    if (authClientSetupOpen) {
-      const cidIn = el('input', {
-        className: 'input',
-        type: 'text',
-        value: authClientIdDraft,
-        placeholder: '123456789012-example.apps.googleusercontent.com',
-        'aria-label': 'Agency OAuth 2.0 Desktop Client ID',
-      });
-      cidIn.addEventListener('input', (ev) => {
-        authClientIdDraft = String(ev.target.value || '').trim();
-      });
-      parts.push(
-        el('div', { className: 'card', 'data-auth-banner': 'setup' }, [
-          el('div', { className: 'card-row', style: { marginBottom: '8px' } }, [
-            el('div', null, [
-              el('h3', { className: 'card-title', text: 'Configure Agency OAuth 2.0 Desktop Client ID (Zero-gcloud Sign-In)' }),
-              el('p', {
-                className: 'muted',
-                text:
-                  'Orbit Kit never hardcodes OAuth credentials. Paste your agency Google Cloud OAuth 2.0 Desktop Client ID below (or push gcp.oauthClientId via MDM agency-config.json) to sign in directly in Chrome/Edge with zero gcloud install and zero Python SSL issues. If your Desktop OAuth client also requires a client secret, set env ORBIT_ADMIN_OAUTH_CLIENT_SECRET or store it in a chmod 600 file at ~/.gemini/config/.orbit-admin-oauth-secret (never in agency-config.json).',
-              }),
-            ]),
-            el('button', {
-              type: 'button',
-              className: 'btn',
-              'data-cta': 'auth-setup-close',
-              text: 'Close',
-              onClick: () => {
-                authClientSetupOpen = false;
-                render();
-              },
-            }),
-          ]),
-          el('div', { className: 'ask-bar', style: { marginBottom: '8px' } }, [
-            cidIn,
-            el('button', {
-              type: 'button',
-              className: 'btn btn-cta',
-              'data-cta': 'auth-save-and-signin',
-              text: 'Save Client ID & Sign In \u2192',
-              onClick: async () => {
-                const candidate = String(authClientIdDraft || cidIn.value || '').trim();
-                if (!OAUTH_CLIENT_ID_RE.test(candidate)) {
-                  UI.showToast('Enter a valid Google OAuth Desktop Client ID ending in .apps.googleusercontent.com.');
-                  return;
-                }
-                const baseCfg = JSON.parse(JSON.stringify((state && state.agency && state.agency.config) || {}));
-                baseCfg.gcp = Object.assign({}, baseCfg.gcp || {}, { oauthClientId: candidate });
-                const saved = await UI.apiPost('/api/agency-config/save', { config: baseCfg });
-                if (saved && saved.ok) {
-                  state = saved;
-                  renderAuthControls();
-                  await startGoogleBrowserSignIn(candidate);
-                } else {
-                  UI.showToast((saved && saved.error) || 'Could not save Client ID; starting session directly.');
-                  await startGoogleBrowserSignIn(candidate);
-                }
-              },
-            }),
-          ]),
-          el('div', { className: 'header-actions' }, [
-            el('button', {
-              type: 'button',
-              className: 'btn',
-              'data-cta': 'auth-open-config-step2',
-              text: 'Edit in Configurations Wizard',
-              onClick: () => {
-                authClientSetupOpen = false;
-                activeTab = 'configurations';
-                configSubTab = 'agency';
-                render();
-              },
-            }),
-          ]),
-        ])
-      );
-    }
-
-    if (auth.lastError) {
-      parts.push(el('div', { className: 'hub-notice hub-notice-err', 'data-auth-error': '1', text: auth.lastError }));
-    }
-
-    if (parts.length === 0) return null;
-    return parts.length === 1 ? parts[0] : el('div', { className: 'wiz-stack' }, parts);
   }
 
   function buildDiagnosticsCard(diagList) {
@@ -474,7 +140,7 @@
     const caSummary =
       Array.isArray(auth.caPathsLoaded) && auth.caPathsLoaded.length > 0
         ? 'Loaded CA bundles: ' + auth.caPathsLoaded.join(', ')
-        : 'CA bundles: Node default roots (set NODE_EXTRA_CA_CERTS or place agency PEM at ~/.gemini/config/.corp-ca.pem if behind a TLS-inspecting proxy).';
+        : 'CA bundles: Node default roots (set NODE_EXTRA_CA_CERTS or place agency PEM at ~/.gemini/config/.corp-ca.pem or C:\\ProgramData\\Google\\corp-ca.pem if behind a TLS-inspecting proxy).';
     return el('details', { className: 'tele-details', open: 'open', 'data-diagnostics-panel': '1' }, [
       el('summary', { text: 'Live Diagnostics (' + list.length + ' TLS / Proxy / IAM notice' + (list.length === 1 ? '' : 's') + ')' }),
       el('div', { className: 'wiz-stack', style: { marginTop: '8px' } }, [
@@ -746,7 +412,6 @@
       hubChecklistOpen = false;
     }
     syncProjectDropdown();
-    renderAuthControls();
     render();
     if (isHubProgrammaticReady()) {
       refreshHubOverview(true);
@@ -788,15 +453,12 @@
       hubKpiSub = 'Add caller SA for 1-pane sync';
     }
 
-    const nodes = [];
-    const authBanner = buildAuthBannerNode();
-    if (authBanner) nodes.push(authBanner);
-    nodes.push(
+    const nodes = [
       el('div', { className: 'ask-bar' }, [
         askIn,
         el('button', { type: 'button', className: 'btn btn-cta', 'data-cta': 'admin-ask', text: 'Run Dry-Run \u2192', onClick: runAsk }),
-      ])
-    );
+      ]),
+    ];
 
     const banner = UI.buildBulletinBanner(
       state.bulletin && state.bulletin.feed,
@@ -1545,7 +1207,7 @@
       ' (zero service-account JSON keys).' +
       missingNote +
       ' Follow the 4-step safe admin protocol (always dry-run first and PAUSE for my explicit approval before any mutating command): ' +
-      '(1) Read-only verify active auth (Orbit Admin "Sign in with Google" zero-gcloud PKCE session OR gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project), required viewer roles (roles/serviceusage.serviceUsageConsumer alongside roles/viewer - or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer; note: roles/discoveryengine.viewer omits seat-license list permissions, so grant roles/discoveryengine.admin or a custom role with discoveryengine.userLicenses.list & discoveryengine.licenseConfigs.list to populate Managed Users / Provisioned Seats), and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling, billingbudgets). ' +
+      '(1) Read-only verify active gcloud / ADC sign-in and project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project; note: locked-down agencies wanting zero-gcloud workstation setup can deploy the read-only Admin Dashboards web app on Cloud Run + IAP), required viewer roles (roles/serviceusage.serviceUsageConsumer alongside roles/viewer - or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer; note: roles/discoveryengine.viewer omits seat-license list permissions, so grant roles/discoveryengine.admin or a custom role with discoveryengine.userLicenses.list & discoveryengine.licenseConfigs.list to populate Managed Users / Provisioned Seats), and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling, billingbudgets). ' +
       '(2) Per-User Antigravity Token Logging: instruct me to enable Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging (leave Prompts and responses logging OFF unless eDiscovery is approved), then print dry-run commands to route businessaicode.googleapis.com/inference_response to BigQuery via EITHER Option A (_Default Observability Analytics link: gcloud logging buckets update _Default --location=global --enable-analytics --project=' +
       p +
       ' && gcloud logging links create default_logs_link --bucket=_Default --location=global --project=' +
@@ -1620,8 +1282,6 @@
     const hubCfg = (state && state.hubConfig) || {};
     const snap = state.snapshot || {};
     const nodes = [];
-    const authBanner = buildAuthBannerNode();
-    if (authBanner) nodes.push(authBanner);
 
     if (hubCfg.canCallProgrammatic) {
       const daysSel = el('select', { className: 'select', 'aria-label': 'Telemetry window' }, [
@@ -1950,13 +1610,6 @@
               el('button', {
                 type: 'button',
                 className: projectDashState.error ? 'btn btn-primary' : 'btn',
-                'data-cta': 'dash-browser-signin',
-                text: 'Sign in with Google',
-                onClick: () => startGoogleBrowserSignIn(),
-              }),
-              el('button', {
-                type: 'button',
-                className: 'btn',
                 'data-cta': 'setup-live-telemetry-empty',
                 text: 'Set Up Live Telemetry \u2192',
                 onClick: () =>
@@ -4050,7 +3703,7 @@
     const auth = getAuthStatus();
     const caList = Array.isArray(auth.caPathsLoaded) && auth.caPathsLoaded.length > 0
       ? auth.caPathsLoaded.join(', ')
-      : 'Node default root CAs (add NODE_EXTRA_CA_CERTS, ~/.gemini/config/.corp-ca.pem, or managed corp-ca.pem behind corporate TLS proxies)';
+      : 'Node default root CAs (add NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, ~/.gemini/config/.corp-ca.pem, or C:\\ProgramData\\Google\\corp-ca.pem behind corporate TLS proxies)';
     viewRoot.replaceChildren(
       el('div', { className: 'card card-row' }, [
         el('div', null, [
@@ -4086,7 +3739,7 @@
         el('p', {
           className: 'muted',
           text:
-            'To query live project dashboards (via "Sign in with Google" zero-gcloud PKCE OAuth, ADC, or gcloud), grant roles/serviceusage.serviceUsageConsumer (required for x-goog-user-project REST quota billing) alongside roles/viewer (or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer).',
+            'To query live project dashboards (via workstation gcloud / Windows gcloud.cmd or ADC), grant roles/serviceusage.serviceUsageConsumer (required for x-goog-user-project REST quota billing) alongside roles/viewer (or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer). Locked-down agencies wanting zero-gcloud workstation setup can deploy the read-only Admin Dashboards web app on Cloud Run + IAP.',
         }),
         el('p', {
           className: 'muted',
@@ -4096,8 +3749,10 @@
         el('p', {
           className: 'muted',
           text:
-            'Active Auth: ' +
-            (auth.browserSignedIn ? auth.email + ' (Browser OAuth in memory)' : auth.signedIn ? (auth.email || 'Active') + ' (' + auth.source + ')' : 'Not signed in') +
+            'Workstation CLI: ' +
+            (auth.gcloudCommand || 'gcloud') +
+            ' · ADC: ' +
+            (auth.adcPresent ? 'present' : 'not found') +
             ' · Corporate CA Bundles: ' +
             caList +
             (auth.proxyDetected ? ' · HTTPS_PROXY detected' : ''),
@@ -4111,7 +3766,6 @@
       btn.classList.toggle('active', btn.dataset.tab === activeTab);
     });
     if (!state) return;
-    renderAuthControls();
     if (activeTab === 'admin') renderAdminHome();
     else if (activeTab === 'playbooks') renderPlaybooks();
     else if (activeTab === 'dashboards') renderDashboards();

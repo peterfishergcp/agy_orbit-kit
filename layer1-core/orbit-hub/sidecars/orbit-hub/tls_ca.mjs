@@ -2,9 +2,9 @@
  * Pure-Node Corporate Proxy TLS CA Bundle Loader (`tls_ca.mjs`)
  *
  * Zero `child_process` calls, enforces TLS 1.2+ with `rejectUnauthorized: true`.
- * Merges `tls.rootCertificates` + `NODE_EXTRA_CA_CERTS` + `~/.gemini/config/.corp-ca.pem`
- * + OS MDM-managed `corp-ca.pem` + standard system trust stores (strictly rejecting symlinks).
- * Supports optional pure-Node `HTTPS_PROXY` HTTP CONNECT tunneling and sanitized diagnostics.
+ * Merges `tls.rootCertificates` + `NODE_EXTRA_CA_CERTS` + `SSL_CERT_FILE` + `~/.gemini/config/.corp-ca.pem`
+ * + OS MDM-managed `corp-ca.pem` (`C:\ProgramData\Google\corp-ca.pem`, etc.) + standard system trust stores
+ * (strictly rejecting symlinks). Supports optional pure-Node `HTTPS_PROXY` HTTP CONNECT tunneling and sanitized diagnostics.
  */
 
 import fs from 'node:fs';
@@ -26,8 +26,9 @@ export function getManagedCorpCaPaths({ platform = process.platform, env = proce
   if (platform === 'win32') {
     const programData = (env && env.ProgramData) || 'C:\\ProgramData';
     return [
-      path.join(programData, 'Google', 'Antigravity', 'corp-ca.pem'),
-      path.join(programData, 'Antigravity', 'corp-ca.pem'),
+      path.win32.join(programData, 'Google', 'corp-ca.pem'),
+      path.win32.join(programData, 'Google', 'Antigravity', 'corp-ca.pem'),
+      path.win32.join(programData, 'Antigravity', 'corp-ca.pem'),
     ];
   }
   if (platform === 'darwin') {

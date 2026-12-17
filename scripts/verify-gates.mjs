@@ -172,7 +172,17 @@ gate('G04', 'Strict subprocess confinement in sync/sidecars & zero pipe-to-shell
       if (/(?<!\.)\b(?:execSync|execFileSync|spawnSync|spawn\s*\(|exec\s*\()/.test(noComments) || /shell\s*:\s*true/.test(noComments)) {
         throw new Error(`Unsafe subprocess option in ${rel}`);
       }
-      if (!/execFile\('gcloud',\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
+      if (rel.endsWith('/hub_client.mjs')) {
+        const calls = noComments.match(/\bexecFile\s*\([^\n;]{0,160}/g) || [];
+        if (calls.length === 0 || !/execFile\(gcloudBin,\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
+          throw new Error(`${rel} must restrict execFile strictly to resolved gcloudBin with shell: false`);
+        }
+        for (const c of calls) {
+          if (!/execFile\((?:gcloudBin|winPyExec),\s*(?:args|\[winPy\.gcloudPy,\s*\.\.\.args\]),\s*\{\s*shell:\s*false/.test(c)) {
+            throw new Error(`Disallowed execFile call in ${rel}: ${c}`);
+          }
+        }
+      } else if (!/execFile\('gcloud',\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
         throw new Error(`vertex_live_bridge.mjs must restrict execFile strictly to gcloud with shell: false`);
       }
       continue;

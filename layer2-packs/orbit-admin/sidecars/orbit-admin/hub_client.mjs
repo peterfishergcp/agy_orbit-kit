@@ -17,7 +17,6 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { PROJECT_ID_RE, SA_EMAIL_RE } from './agency_config_loader.mjs';
-import { getBrowserAccessToken, getBrowserAuthStatus, signOutBrowserSession } from './oauth_loopback.mjs';
 import {
   formatSafeNetworkError,
   httpsJsonRequestWithCorporateTls,
@@ -60,31 +59,93 @@ function lstatSafe(p) {
   }
 }
 
+export function resolveGcloudCommand({
+  platform = process.platform,
+  env = process.env,
+  lstatFn = lstatSafe,
+} = {}) {
+  if (platform !== 'win32') return 'gcloud';
+  const candidates = [];
+  const userProfile = env && typeof env.USERPROFILE === 'string' ? env.USERPROFILE.trim() : '';
+  const localAppData = env && typeof env.LOCALAPPDATA === 'string' ? env.LOCALAPPDATA.trim() : '';
+  const programFiles = env && typeof env.ProgramFiles === 'string' ? env.ProgramFiles.trim() : '';
+  if (userProfile) {
+    candidates.push(path.win32.join(userProfile, 'g', 'google-cloud-sdk', 'bin', 'gcloud.cmd'));
+  }
+  if (localAppData) {
+    candidates.push(path.win32.join(localAppData, 'Google', 'Cloud SDK', 'google-cloud-sdk', 'bin', 'gcloud.cmd'));
+  }
+  if (programFiles) {
+    candidates.push(path.win32.join(programFiles, 'Google', 'Cloud SDK', 'google-cloud-sdk', 'bin', 'gcloud.cmd'));
+  }
+  for (const cand of candidates) {
+    const st = lstatFn(cand);
+    if (st && st.isFile() && !st.isSymbolicLink()) return cand;
+  }
+  return 'gcloud.cmd';
+}
+
+export function resolveWindowsGcloudPython(gcloudCmdPath, { lstatFn = lstatSafe } = {}) {
+  const raw = String(gcloudCmdPath || '').trim();
+  if (!/\\bin\\gcloud\.cmd$/i.test(raw)) return null;
+  const sdkRoot = raw.slice(0, -'\\bin\\gcloud.cmd'.length);
+  const gcloudPy = path.win32.join(sdkRoot, 'lib', 'gcloud.py');
+  const pySt = lstatFn(gcloudPy);
+  if (!pySt || !pySt.isFile() || pySt.isSymbolicLink()) return null;
+  const pyBin = path.win32.join(sdkRoot, 'platform', 'bundledpython', 'python.exe');
+  const st = lstatFn(pyBin);
+  if (st && st.isFile() && !st.isSymbolicLink()) {
+    return { pythonExec: pyBin, gcloudPy };
+  }
+  return null;
+}
+
+function formatGcloudError(err, stderr) {
+  const rawErr = stderr ? String(stderr) : (err && err.message) || '';
+  const code = err && err.code ? String(err.code) : '';
+  if (code === 'ENOENT') {
+    return 'gcloud CLI was not found on PATH or standard Windows SDK folders';
+  }
+  if (/CERTIFICATE_VERIFY_FAILED|SSLError|ssl\.SSLCertVerificationError/i.test(rawErr)) {
+    return (
+      'gcloud Python SSL verification failed (CERTIFICATE_VERIFY_FAILED). Configure corporate CA PEM ' +
+      '(NODE_EXTRA_CA_CERTS, ~/.gemini/config/.corp-ca.pem, or C:\\ProgramData\\Google\\corp-ca.pem) or use ADC / Cloud Run + IAP.'
+    );
+  }
+  return sanitizeErrorSecretText(rawErr).slice(0, 180) || (code ? `gcloud exited (${code})` : 'No active gcloud token');
+}
+
 function runGcloudWithDiag(args, timeoutMs = 12000) {
   return new Promise((resolve) => {
-    if (!process.env.PATH || !process.env.PATH.trim()) {
-      resolve({ ok: false, stdout: '', error: 'PATH is unset (gcloud unavailable)' });
+    const gcloudBin = resolveGcloudCommand();
+    const isBareCommand = gcloudBin === 'gcloud' || gcloudBin === 'gcloud.cmd';
+    if (isBareCommand && (!process.env.PATH || !process.env.PATH.trim())) {
+      resolve({ ok: false, stdout: '', error: 'PATH is unset and gcloud was not found in standard SDK folders' });
       return;
     }
     try {
-      execFile('gcloud', args, { shell: false, timeout: timeoutMs, maxBuffer: 128 * 1024 }, (err, stdout, stderr) => {
+      execFile(gcloudBin, args, { shell: false, timeout: timeoutMs, maxBuffer: 128 * 1024 }, (err, stdout, stderr) => {
         const out = stdout ? String(stdout).trim() : '';
         if (!err && out) {
           resolve({ ok: true, stdout: out, error: '' });
           return;
         }
-        const rawErr = stderr ? String(stderr) : (err && err.message) || '';
-        const code = err && err.code ? String(err.code) : '';
-        let cleanErr = '';
-        if (code === 'ENOENT') {
-          cleanErr = 'gcloud CLI is not installed on this workstation';
-        } else if (/CERTIFICATE_VERIFY_FAILED|SSLError|ssl\.SSLCertVerificationError/i.test(rawErr)) {
-          cleanErr =
-            'gcloud Python SSL verification failed (CERTIFICATE_VERIFY_FAILED). Use "Sign in with Google" in Orbit Admin (zero gcloud/Python) or configure agency CA PEM.';
-        } else {
-          cleanErr = sanitizeErrorSecretText(rawErr).slice(0, 180) || (code ? `gcloud exited (${code})` : 'No active gcloud token');
+        if (process.platform === 'win32' && err && err.code === 'EINVAL') {
+          const winPy = resolveWindowsGcloudPython(gcloudBin);
+          if (winPy) {
+            const winPyExec = winPy.pythonExec;
+            execFile(winPyExec, [winPy.gcloudPy, ...args], { shell: false, timeout: timeoutMs, maxBuffer: 128 * 1024 }, (pyErr, pyStdout, pyStderr) => {
+              const pyOut = pyStdout ? String(pyStdout).trim() : '';
+              if (!pyErr && pyOut) {
+                resolve({ ok: true, stdout: pyOut, error: '' });
+                return;
+              }
+              resolve({ ok: false, stdout: '', error: formatGcloudError(pyErr, pyStderr) });
+            });
+            return;
+          }
         }
-        resolve({ ok: false, stdout: '', error: cleanErr });
+        resolve({ ok: false, stdout: '', error: formatGcloudError(err, stderr) });
       });
     } catch (err) {
       resolve({ ok: false, stdout: '', error: sanitizeErrorSecretText((err && err.message) || 'gcloud execution error').slice(0, 140) });
@@ -173,8 +234,8 @@ function buildNoAuthMessage() {
   const diags = lastAuthDiagnostics.filter(Boolean);
   const detail = diags.length > 0 ? ` Details: ${diags.slice(0, 3).join(' | ')}` : '';
   return (
-    'No active Google Cloud session detected. Click "Sign in with Google" in Orbit Admin (zero gcloud required), ' +
-    'or run `gcloud auth login` / `gcloud auth application-default login`.' +
+    'No active Google Cloud session detected on this workstation. Run `gcloud auth login` or `gcloud auth application-default login` ' +
+    '(for locked-down zero-gcloud workstations, deploy the read-only Admin Dashboards web app on Cloud Run + IAP).' +
     detail
   );
 }
@@ -184,19 +245,10 @@ export async function resolveAdminAccessToken({ forceRefresh = false } = {}) {
   if (process.env.GOOGLE_OAUTH_ACCESS_TOKEN && process.env.GOOGLE_OAUTH_ACCESS_TOKEN.trim()) {
     return { token: process.env.GOOGLE_OAUTH_ACCESS_TOKEN.trim(), source: 'env-token' };
   }
-  // 1. Prefer zero-gcloud in-memory Browser OAuth session when signed in via Orbit Admin.
-  const browserTok = await getBrowserAccessToken({ forceRefresh });
-  if (browserTok && browserTok.token) {
-    return browserTok;
-  }
-  const browserStatus = getBrowserAuthStatus();
-  if (browserStatus.lastError) {
-    lastAuthDiagnostics.push(`Browser OAuth: ${browserStatus.lastError}`);
-  }
   if (!forceRefresh && cachedAccessToken && cachedAccessToken.token && cachedAccessToken.expiresAt > Date.now() + 120_000) {
     return cachedAccessToken;
   }
-  // 2. Fallback: active gcloud admin login (matches `gcloud auth login` on workstations).
+  // 1. Prefer active gcloud admin login (matches `gcloud auth login` on workstations, with Windows gcloud.cmd discovery).
   const userCliRes = await runGcloudWithDiag(['auth', 'print-access-token']);
   if (userCliRes.ok && userCliRes.stdout.length > 20 && !/\s/.test(userCliRes.stdout)) {
     cachedAccessToken = { token: userCliRes.stdout, expiresAt: Date.now() + 45 * 60 * 1000, source: 'gcloud-user' };
@@ -205,7 +257,7 @@ export async function resolveAdminAccessToken({ forceRefresh = false } = {}) {
   if (userCliRes.error) {
     lastAuthDiagnostics.push(`gcloud user: ${userCliRes.error}`);
   }
-  // 3. Pure-Node ADC refresh over corporate TLS CA bundle (works even if gcloud Python SSL is broken).
+  // 2. Pure-Node ADC refresh over corporate TLS CA bundle (works even if gcloud Python SSL is broken).
   const adc = readAdcJsonSafe();
   if (adc && adc.type === 'authorized_user' && adc.client_id && adc.client_secret && adc.refresh_token) {
     try {
@@ -216,7 +268,7 @@ export async function resolveAdminAccessToken({ forceRefresh = false } = {}) {
       lastAuthDiagnostics.push(`ADC refresh: ${formatSafeNetworkError(err, 'oauth2.googleapis.com')}`);
     }
   }
-  // 4. Final fallback: gcloud ADC print-access-token.
+  // 3. Final fallback: gcloud ADC print-access-token.
   const adcCliRes = await runGcloudWithDiag(['auth', 'application-default', 'print-access-token']);
   if (adcCliRes.ok && adcCliRes.stdout.length > 20 && !/\s/.test(adcCliRes.stdout)) {
     cachedAccessToken = { token: adcCliRes.stdout, expiresAt: Date.now() + 45 * 60 * 1000, source: 'gcloud-adc' };
@@ -267,45 +319,29 @@ export function clearHubTokenCache() {
   lastAuthDiagnostics = [];
 }
 
-export async function signOutAdminSession({ revoke = false } = {}) {
-  clearHubTokenCache();
-  return signOutBrowserSession({ revoke });
-}
-
-export function getAdminAuthSummary(agencyConfig, { configDir = path.join(os.homedir(), '.gemini', 'config') } = {}) {
-  const browser = getBrowserAuthStatus({ agencyConfig, configDir });
+export function getAdminAuthSummary({ configDir = path.join(os.homedir(), '.gemini', 'config') } = {}) {
   const caInfo = loadMergedCorporateCaCerts({ configDir });
   const proxyUrl = resolveHttpsProxyUrl('oauth2.googleapis.com');
   const adcPresent = Boolean(readAdcJsonSafe());
+  const gcloudCommand = resolveGcloudCommand();
   const cachedSource =
     cachedAccessToken && cachedAccessToken.token && cachedAccessToken.expiresAt > Date.now()
       ? cachedAccessToken.source
       : '';
-  const signedIn = browser.signedIn || Boolean(cachedSource) || Boolean(process.env.GOOGLE_OAUTH_ACCESS_TOKEN);
-  const activeSource = browser.signedIn
-    ? browser.source
-    : process.env.GOOGLE_OAUTH_ACCESS_TOKEN
+  const signedIn = Boolean(cachedSource) || Boolean(process.env.GOOGLE_OAUTH_ACCESS_TOKEN);
+  const activeSource = process.env.GOOGLE_OAUTH_ACCESS_TOKEN
     ? 'env-token'
     : cachedSource || (adcPresent ? 'adc-available' : 'none');
-  const activeEmail = browser.signedIn
-    ? browser.email
-    : cachedOperatorAccount && cachedOperatorAccount.email && cachedOperatorAccount.email !== 'local-admin'
-    ? cachedOperatorAccount.email
-    : '';
+  const activeEmail =
+    cachedOperatorAccount && cachedOperatorAccount.email && cachedOperatorAccount.email !== 'local-admin'
+      ? cachedOperatorAccount.email
+      : '';
   return {
     signedIn,
-    browserSignedIn: browser.signedIn,
     email: activeEmail,
     source: activeSource,
-    expiresAt: browser.expiresAt,
-    signedInAt: browser.signedInAt,
-    pending: browser.pending,
-    pendingExpiresAt: browser.pendingExpiresAt,
-    oauthConfigured: browser.oauthConfigured,
-    oauthClientId: browser.oauthClientId,
-    wifProvider: browser.wifProvider,
+    gcloudCommand,
     adcPresent,
-    lastError: browser.lastError,
     diagnostics: getLastAuthDiagnostics(),
     caPathsLoaded: caInfo.loadedPaths,
     skippedCaSymlinks: caInfo.skippedSymlinks,
@@ -314,10 +350,6 @@ export function getAdminAuthSummary(agencyConfig, { configDir = path.join(os.hom
 }
 
 export async function getActiveOperatorAccount() {
-  const browser = getBrowserAuthStatus();
-  if (browser.signedIn && browser.email) {
-    return browser.email;
-  }
   if (cachedOperatorAccount && Date.now() - cachedOperatorAccount.checkedAt < 5 * 60 * 1000) {
     return cachedOperatorAccount.email;
   }
@@ -1102,7 +1134,7 @@ export function diagnoseGcpApiError(sourceLabel, res) {
     return `${sourceLabel} (HTTP 403): ${rawErr || 'Permission denied'} (verify roles/viewer + roles/serviceusage.serviceUsageConsumer).`;
   }
   if (status === 401) {
-    return `${sourceLabel} (HTTP 401): Session token rejected or expired - click "Sign in with Google" or re-run gcloud auth login.`;
+    return `${sourceLabel} (HTTP 401): Session token rejected or expired - run gcloud auth login or gcloud auth application-default login.`;
   }
   return `${sourceLabel}${status ? ` (HTTP ${status})` : ''}: ${rawErr || 'Request failed'}`;
 }

@@ -30,8 +30,6 @@ export const REGION_RE = /^[a-z]+-[a-z]+[0-9]+$/;
 export const RELEASE_TAG_RE = /^orbit-v\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/;
 export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const TIMEZONE_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/;
-export const OAUTH_CLIENT_ID_RE = /^[0-9]{6,20}-[a-z0-9-]{8,80}\.apps\.googleusercontent\.com$/;
-export const WIF_PROVIDER_RE = /^(?:\/\/iam\.googleapis\.com\/)?locations\/[a-z0-9-]{2,32}\/workforcePools\/[a-z0-9-]{3,64}\/providers\/[a-z0-9-]{3,64}$/;
 export const ALLOWED_VERTICAL_PACKS = new Set(['orbit-pack-gov', 'orbit-pack-higher-ed']);
 export const ALLOWED_FRAMEWORKS = new Set([
   'FedRAMP-Moderate',
@@ -71,8 +69,6 @@ export const DEFAULT_AGENCY_CONFIG = Object.freeze({
     runtimeServiceAccount: 'orbitapp-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com',
     createServiceAccountIfMissing: false,
     complianceFrameworks: Object.freeze(['FedRAMP-Moderate']),
-    oauthClientId: '',
-    wifProvider: '',
   }),
   packs: Object.freeze({
     releaseTag: 'orbit-v1.5.2',
@@ -284,14 +280,6 @@ export function sanitizeAgencyConfig(raw) {
       runtimeServiceAccount: cleanStr(gcp.runtimeServiceAccount, 160, DEFAULT_AGENCY_CONFIG.gcp.runtimeServiceAccount),
       createServiceAccountIfMissing: false, // Hardcoded least-privilege default: IT pre-provisions the runtime SA
       complianceFrameworks: complianceFrameworks.length > 0 ? complianceFrameworks : ['FedRAMP-Moderate'],
-      oauthClientId:
-        typeof gcp.oauthClientId === 'string' && OAUTH_CLIENT_ID_RE.test(gcp.oauthClientId.trim())
-          ? gcp.oauthClientId.trim()
-          : '',
-      wifProvider:
-        typeof gcp.wifProvider === 'string' && WIF_PROVIDER_RE.test(gcp.wifProvider.trim())
-          ? gcp.wifProvider.trim()
-          : '',
     },
     packs: {
       releaseTag:

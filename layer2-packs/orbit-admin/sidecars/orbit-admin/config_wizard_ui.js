@@ -223,8 +223,6 @@
           field('Cloud Run Access Mode', 'Never public unauthenticated; defaults to Google IAP.', accessSel),
           field('Authorized Deployer Principal', 'Entra-synced Google Group (never individual Owner grants).', textInput(draft.gcp.authorizedPrincipal, 'group:antigravity-deployers@agency.example.gov', (v) => { draft.gcp.authorizedPrincipal = v.trim(); })),
           field('Pre-Provisioned Runtime SA', 'Dedicated least-privilege runtime SA (never the default compute SA). createServiceAccountIfMissing stays locked false.', textInput(draft.gcp.runtimeServiceAccount, 'orbitapp-runtime@YOUR_PROJECT_ID.iam.gserviceaccount.com', (v) => { draft.gcp.runtimeServiceAccount = v.trim(); })),
-          field('OAuth 2.0 Desktop Client ID (Zero-gcloud Sign-In)', 'Optional agency Google Cloud OAuth 2.0 Desktop Client ID for 1-click browser sign-in inside Orbit Admin (zero gcloud / Python SSL issues). Never put client secrets here; use env ORBIT_ADMIN_OAUTH_CLIENT_SECRET or a chmod 600 file at ~/.gemini/config/.orbit-admin-oauth-secret if your client requires one.', textInput(draft.gcp.oauthClientId || '', '123456789012-example.apps.googleusercontent.com', (v) => { draft.gcp.oauthClientId = v.trim(); })),
-          field('Workforce Identity Provider (Optional WIF)', 'Optional locations/global/workforcePools/<pool>/providers/<provider> resource for WIF OIDC -> STS authentication.', textInput(draft.gcp.wifProvider || '', 'locations/global/workforcePools/agency-pool/providers/entra-oidc', (v) => { draft.gcp.wifProvider = v.trim(); })),
         ]),
         field('Compliance Frameworks', 'Select every regime that applies to agency playbooks and audits.', el('div', { className: 'chip-row' }, fwChips)),
       ]);

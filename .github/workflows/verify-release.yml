@@ -72,8 +72,8 @@ jobs:
       - name: Run M-W-F bulletin rotation & local-date auto-advance tests
         run: node --test scripts/orbit-bulletin-rotation.test.mjs
 
-      - name: Run Orbit Admin zero-gcloud OAuth PKCE & corporate TLS hardening tests
-        run: node --test scripts/orbit-admin-oauth-tls.test.mjs
+      - name: Run Orbit Admin corporate TLS, Windows gcloud.cmd & IAM diagnostics tests
+        run: node --test scripts/orbit-admin-tls-gcloud.test.mjs
 
       - name: Run bundled spend-cap service unit tests
         run: node --test layer2-packs/orbit-admin/skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs
