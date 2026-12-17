@@ -120,6 +120,36 @@
   const viewRoot = document.getElementById('view-root');
   const projectSelect = document.getElementById('project-select');
 
+  function getAuthStatus() {
+    return (state && state.authStatus && typeof state.authStatus === 'object') ? state.authStatus : {
+      signedIn: false,
+      email: '',
+      source: 'none',
+      gcloudCommand: 'gcloud',
+      adcPresent: false,
+      diagnostics: [],
+      caPathsLoaded: [],
+      proxyDetected: false,
+    };
+  }
+
+  function buildDiagnosticsCard(diagList) {
+    const list = Array.isArray(diagList) ? diagList.filter(Boolean) : [];
+    const auth = getAuthStatus();
+    if (list.length === 0) return null;
+    const caSummary =
+      Array.isArray(auth.caPathsLoaded) && auth.caPathsLoaded.length > 0
+        ? 'Loaded CA bundles: ' + auth.caPathsLoaded.join(', ')
+        : 'CA bundles: Node default roots (set NODE_EXTRA_CA_CERTS or place agency PEM at ~/.gemini/config/.corp-ca.pem or C:\\ProgramData\\Google\\corp-ca.pem if behind a TLS-inspecting proxy).';
+    return el('details', { className: 'tele-details', open: 'open', 'data-diagnostics-panel': '1' }, [
+      el('summary', { text: 'Live Diagnostics (' + list.length + ' TLS / Proxy / IAM notice' + (list.length === 1 ? '' : 's') + ')' }),
+      el('div', { className: 'wiz-stack', style: { marginTop: '8px' } }, [
+        ...list.map((msg) => el('div', { className: 'hub-notice hub-notice-err', text: msg })),
+        el('div', { className: 'muted', text: caSummary + (auth.proxyDetected ? ' · HTTPS_PROXY detected.' : '') }),
+      ]),
+    ]);
+  }
+
   function fmtCompact(n) {
     if (n === null || n === undefined || Number.isNaN(Number(n))) return '--';
     const v = Number(n);
@@ -377,7 +407,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.1');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.2');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -1177,7 +1207,7 @@
       ' (zero service-account JSON keys).' +
       missingNote +
       ' Follow the 4-step safe admin protocol (always dry-run first and PAUSE for my explicit approval before any mutating command): ' +
-      '(1) Read-only verify active gcloud sign-in and project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project) plus required viewer roles (roles/discoveryengine.viewer, roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer) and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling, billingbudgets). ' +
+      '(1) Read-only verify active gcloud / ADC sign-in and project (gcloud auth list --filter=status:ACTIVE --format="value(account)", gcloud config get-value project; note: locked-down agencies wanting zero-gcloud workstation setup can deploy the read-only Admin Dashboards web app on Cloud Run + IAP), required viewer roles (roles/serviceusage.serviceUsageConsumer alongside roles/viewer - or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer; note: roles/discoveryengine.viewer omits seat-license list permissions, so grant roles/discoveryengine.admin or a custom role with discoveryengine.userLicenses.list & discoveryengine.licenseConfigs.list to populate Managed Users / Provisioned Seats), and enabled APIs (discoveryengine, run, cloudresourcemanager, bigquery, logging, cloudbilling, billingbudgets). ' +
       '(2) Per-User Antigravity Token Logging: instruct me to enable Gemini Enterprise -> Settings -> AI developer tools -> Compliance settings -> Metadata logging (leave Prompts and responses logging OFF unless eDiscovery is approved), then print dry-run commands to route businessaicode.googleapis.com/inference_response to BigQuery via EITHER Option A (_Default Observability Analytics link: gcloud logging buckets update _Default --location=global --enable-analytics --project=' +
       p +
       ' && gcloud logging links create default_logs_link --bucket=_Default --location=global --project=' +
@@ -1569,6 +1599,8 @@
       );
     } else if (projectDashState.data && projectDashState.data.sections) {
       nodes.push(renderProjectSubDashboard(dashSub, projectDashState.data, telemetryState.data));
+      const diagNode = buildDiagnosticsCard(projectDashState.data.diagnostics);
+      if (diagNode) nodes.push(diagNode);
     } else {
       nodes.push(
         el('div', { className: 'card' }, [
@@ -3147,7 +3179,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.1') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.2') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -3246,7 +3278,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.5.1' }),
+                    el('td', { text: s.version || '1.5.2' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3458,7 +3490,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.5.1';
+    const localSuiteVer = (state && state.suiteVersion) || '1.5.2';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3472,7 +3504,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.1') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.2') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
@@ -3668,6 +3700,10 @@
     const cfg = (state.agency && state.agency.config) || {};
     const sharing = cfg.skillSharing || {};
     const hub = cfg.enterpriseHub || {};
+    const auth = getAuthStatus();
+    const caList = Array.isArray(auth.caPathsLoaded) && auth.caPathsLoaded.length > 0
+      ? auth.caPathsLoaded.join(', ')
+      : 'Node default root CAs (add NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, ~/.gemini/config/.corp-ca.pem, or C:\\ProgramData\\Google\\corp-ca.pem behind corporate TLS proxies)';
     viewRoot.replaceChildren(
       el('div', { className: 'card card-row' }, [
         el('div', null, [
@@ -3696,6 +3732,30 @@
             activeTab = 'configurations';
             render();
           },
+        }),
+      ]),
+      el('div', { className: 'card' }, [
+        el('h3', { className: 'card-title', text: 'Required Orbit Admin Read-Only IAM Roles & TLS Diagnostics' }),
+        el('p', {
+          className: 'muted',
+          text:
+            'To query live project dashboards (via workstation gcloud / Windows gcloud.cmd or ADC), grant roles/serviceusage.serviceUsageConsumer (required for x-goog-user-project REST quota billing) alongside roles/viewer (or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer). Locked-down agencies wanting zero-gcloud workstation setup can deploy the read-only Admin Dashboards web app on Cloud Run + IAP.',
+        }),
+        el('p', {
+          className: 'muted',
+          text:
+            'Discovery Engine License List Note: roles/discoveryengine.viewer omits seat-license list permissions (discoveryengine.userLicenses.list and discoveryengine.licenseConfigs.list). Grant roles/discoveryengine.admin or a custom read-only role with those two permissions to populate Managed Users & Provisioned Seats.',
+        }),
+        el('p', {
+          className: 'muted',
+          text:
+            'Workstation CLI: ' +
+            (auth.gcloudCommand || 'gcloud') +
+            ' · ADC: ' +
+            (auth.adcPresent ? 'present' : 'not found') +
+            ' · Corporate CA Bundles: ' +
+            caList +
+            (auth.proxyDetected ? ' · HTTPS_PROXY detected' : ''),
         }),
       ])
     );

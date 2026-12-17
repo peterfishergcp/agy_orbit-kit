@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.5.1';
-const EXPECTED_TAG = 'orbit-v1.5.1';
+const EXPECTED_VERSION = '1.5.2';
+const EXPECTED_TAG = 'orbit-v1.5.2';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -172,7 +172,17 @@ gate('G04', 'Strict subprocess confinement in sync/sidecars & zero pipe-to-shell
       if (/(?<!\.)\b(?:execSync|execFileSync|spawnSync|spawn\s*\(|exec\s*\()/.test(noComments) || /shell\s*:\s*true/.test(noComments)) {
         throw new Error(`Unsafe subprocess option in ${rel}`);
       }
-      if (!/execFile\('gcloud',\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
+      if (rel.endsWith('/hub_client.mjs')) {
+        const calls = noComments.match(/\bexecFile\s*\([^\n;]{0,160}/g) || [];
+        if (calls.length === 0 || !/execFile\(gcloudBin,\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
+          throw new Error(`${rel} must restrict execFile strictly to resolved gcloudBin with shell: false`);
+        }
+        for (const c of calls) {
+          if (!/execFile\((?:gcloudBin|winPyExec),\s*(?:args|\[winPy\.gcloudPy,\s*\.\.\.args\]),\s*\{\s*shell:\s*false/.test(c)) {
+            throw new Error(`Disallowed execFile call in ${rel}: ${c}`);
+          }
+        }
+      } else if (!/execFile\('gcloud',\s*args,\s*\{\s*shell:\s*false/.test(noComments)) {
         throw new Error(`vertex_live_bridge.mjs must restrict execFile strictly to gcloud with shell: false`);
       }
       continue;

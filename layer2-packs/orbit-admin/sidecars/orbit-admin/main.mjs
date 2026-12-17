@@ -17,6 +17,7 @@ import {
   fetchLiveProjectDashboards,
   fetchSandboxFleet,
   getActiveOperatorAccount,
+  getAdminAuthSummary,
   getHubConnectionInfo,
 } from './hub_client.mjs';
 import { buildInlinedSidecarHtml } from './sidecar_html_inliner.mjs';
@@ -76,6 +77,7 @@ export function buildState() {
     activeProjectId: resolveActiveProjectId(agency),
     localProjects: localGcloud.projects,
     agency,
+    authStatus: getAdminAuthSummary({ configDir: getConfigRoot() }),
     hubConfig: getHubConnectionInfo(agency.config),
     bulletin,
     playbooks: adminSkills,
