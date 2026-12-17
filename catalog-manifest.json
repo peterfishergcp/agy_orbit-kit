@@ -52,8 +52,8 @@
     {
       "id": "orbit-admin",
       "file": "dist/orbit-admin.zip",
-      "sha256": "2ddd08ba40aae9df0caaa21977b39dcb0636bced2e206f236eac420a9ee69d88",
-      "bytes": 257780,
+      "sha256": "de6f843a14de604cff007d5f2f344a8ac60e61c61c0413f53b0283c62b1f6bf7",
+      "bytes": 260108,
       "tier": "layer2-admin",
       "required": false,
       "plugins": [
@@ -422,12 +422,12 @@
         "skills/ob-admin-update/SKILL.md": "385e245c2c6f09b27b40263372c18ac6b10688b52025d0631363af27fff46eee",
         "skills/ob-admin-user-spend-caps/assets/spend-cap/deploy/deny-policy-wif.json": "037e2e16a0c827db6c59b14120e9bad8964af4b6c9b7197ba4bc37162f3dcbf6",
         "skills/ob-admin-user-spend-caps/assets/spend-cap/deploy/deny-policy.json": "65cd2ed0830cf0520b201b7bed9c9ebeb275ede896708eb499da63782950ecd0",
-        "skills/ob-admin-user-spend-caps/assets/spend-cap/README.md": "8dd94852ebf41c0406f8d2c5a2632325b8264eee8098758af069c25e35ce0e5b",
+        "skills/ob-admin-user-spend-caps/assets/spend-cap/README.md": "e13f21563f2ad34961999bf4b88fc8406c831109fa48b5065e16462ceaf0c219",
         "skills/ob-admin-user-spend-caps/assets/spend-cap/service/gcloudignore.txt": "4241557a6f154324c7162a5c00e866ea9e6f33d26f1c711f437b49a8b24a6db6",
         "skills/ob-admin-user-spend-caps/assets/spend-cap/service/package.json": "24bf726da9ebb25885d94444b5888b6ca8a5cb1db5817dd1ad9e2a897c9b4386",
-        "skills/ob-admin-user-spend-caps/assets/spend-cap/service/server.mjs": "dc735a35d83277119359f6e15dc24d9f85143b54040888883ad9abd1e9ad1251",
-        "skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs": "d41a893e4a98c37b60be2256be9db54685bfcd07656c45651f88896c66ee08e7",
-        "skills/ob-admin-user-spend-caps/SKILL.md": "47db07005c1f5d313f2dc95008740e80b8cda2e7bd9be345196df31704a60d02",
+        "skills/ob-admin-user-spend-caps/assets/spend-cap/service/server.mjs": "ee21c532ac93aa4d3f7a308f2a93260c7aaff691ceea3bbc709cb81616020f58",
+        "skills/ob-admin-user-spend-caps/assets/spend-cap/service/test/server.test.mjs": "135d3a3ab9a96f8e2ce2c6cd3af42638874ecaf5d7b0bb14b8fa6d005583e80b",
+        "skills/ob-admin-user-spend-caps/SKILL.md": "e2d30abb493601b90b030bbdd9eb9660aafcb916c83717b58c7da18ca28e2492",
         "skills/ob-admin-wif-entra-setup/SKILL.md": "70536a2abcfeeb76926635e1402109688c75623a290441f87860bf22aad95773"
       }
     }

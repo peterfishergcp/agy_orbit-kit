@@ -43,22 +43,37 @@ const RATEV2_METRICS_FOR_WINDOW = [
 export const DENY_POLICY_SENTINEL_SUBJECT = '__agy-spend-cap-sentinel__';
 export const DENY_POLICY_PRINCIPAL_WARN_THRESHOLD = 400;
 
-// Built-in public Vertex AI / 3P model token rate card fallback (USD per 1M tokens).
-// Estimate only — used strictly when log metadata omits estimatedPaygCostUsd / actualOverageChargeUsd.
-// Thinking tokens (thoughtsTokenCount) are billed at the output token rate; cachedContentTokenCount is
-// treated as a subset of promptTokenCount and never double-counted. Regional endpoints (!= global)
-// apply a 1.10x multiplier, and optional CONTRACT_DISCOUNT_MULTIPLIER / MODEL_PRICING_JSON override.
+// Built-in official Google Cloud Model Garden public list pricing fallback (Global Standard PayGo,
+// USD per 1M tokens — verified 2026-12-17). Estimate only — used strictly when log metadata omits
+// estimatedPaygCostUsd / actualOverageChargeUsd.
+//
+// Official public pricing sources (verified 2026-12-17):
+//   - 1P Google models: https://cloud.google.com/model-garden/pricing
+//   - 3P Partner & open MaaS models: https://cloud.google.com/model-garden/partner-models/pricing
+//   - Gemini Enterprise AI developer tools overage rules: https://docs.cloud.google.com/gemini/enterprise/docs/overages
+//
+// Pricing rules:
+//   - Thinking tokens (thoughtsTokenCount) are billed at the output token rate.
+//   - cachedContentTokenCount is a subset of promptTokenCount and never double-counted.
+//   - Non-global regional endpoints apply a 1.10x multiplier unless noRegionalUplift is true.
+//   - CONTRACT_DISCOUNT_MULTIPLIER applies only to 1P Google models (FSP discounts are 0% on 3P models);
+//     any model can still be explicitly overridden via MODEL_PRICING_JSON.
 export const BUILTIN_MODEL_PRICING = Object.freeze({
-  // 1P Google Gemini 4 (flat 1M context, no >200K cliff)
-  'gemini-4-carbon': Object.freeze({ inPer1M: 3.0, outPer1M: 15.0, cacheReadPer1M: 0.15, isThirdParty: false }),
-  'gemini-4-argon': Object.freeze({ inPer1M: 3.0, outPer1M: 15.0, cacheReadPer1M: 0.15, isThirdParty: false }),
+  // 1P Google Gemini 4 (flat across 1M context, no >200K cliff, 1.10x regional uplift)
+  // Effective Dec 1, 2026 for Carbon/Argon; prefix-matches -cyber-permissive variants.
+  'gemini-4-carbon': Object.freeze({ inPer1M: 4.0, outPer1M: 20.0, cacheReadPer1M: 0.2, isThirdParty: false }),
+  'gemini-4-argon': Object.freeze({ inPer1M: 4.0, outPer1M: 20.0, cacheReadPer1M: 0.2, isThirdParty: false }),
   'gemini-4-neon': Object.freeze({ inPer1M: 3.0, outPer1M: 15.0, cacheReadPer1M: 0.15, isThirdParty: false }),
   'gemini-4-hydrogen': Object.freeze({ inPer1M: 1.5, outPer1M: 7.5, cacheReadPer1M: 0.075, isThirdParty: false }),
-  'gemini-4-pro': Object.freeze({ inPer1M: 3.0, outPer1M: 15.0, cacheReadPer1M: 0.15, isThirdParty: false }),
-  'gemini-4-flash': Object.freeze({ inPer1M: 1.5, outPer1M: 7.5, cacheReadPer1M: 0.075, isThirdParty: false }),
-  // 1P Google Gemini 3.x
-  'gemini-3.8-flash': Object.freeze({ inPer1M: 0.75, outPer1M: 3.75, cacheReadPer1M: 0.075, isThirdParty: false }),
+  // 1P Google Gemini 3.x (1.10x regional uplift)
+  // Standard list rate ($1.50/$7.50/$0.15) effective Jan 1, 2027 (also matches gemini-3.8-flash-cyber);
+  // note: 50% promotional credit back on net spend applies through Dec 31, 2026.
+  'gemini-3.8-flash': Object.freeze({ inPer1M: 1.5, outPer1M: 7.5, cacheReadPer1M: 0.15, isThirdParty: false }),
+  'gemini-3.7-flash': Object.freeze({ inPer1M: 1.5, outPer1M: 7.5, cacheReadPer1M: 0.15, isThirdParty: false }),
+  'gemini-3.6-flash': Object.freeze({ inPer1M: 1.5, outPer1M: 7.5, cacheReadPer1M: 0.15, isThirdParty: false }),
+  'gemini-3.5-flash': Object.freeze({ inPer1M: 1.5, outPer1M: 9.0, cacheReadPer1M: 0.15, isThirdParty: false }),
   'gemini-3.5-flash-lite': Object.freeze({ inPer1M: 0.3, outPer1M: 2.5, cacheReadPer1M: 0.03, isThirdParty: false }),
+  'gemini-3.1-flash-lite': Object.freeze({ inPer1M: 0.25, outPer1M: 1.5, cacheReadPer1M: 0.025, isThirdParty: false }),
   'gemini-3.1-pro': Object.freeze({
     inPer1M: 2.0,
     outPer1M: 12.0,
@@ -69,18 +84,8 @@ export const BUILTIN_MODEL_PRICING = Object.freeze({
     cacheReadLongPer1M: 0.4,
     isThirdParty: false,
   }),
-  'gemini-3-pro': Object.freeze({
-    inPer1M: 2.0,
-    outPer1M: 12.0,
-    cacheReadPer1M: 0.2,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 4.0,
-    outLongPer1M: 18.0,
-    cacheReadLongPer1M: 0.4,
-    isThirdParty: false,
-  }),
   'gemini-3-flash': Object.freeze({ inPer1M: 0.5, outPer1M: 3.0, cacheReadPer1M: 0.05, isThirdParty: false }),
-  // 1P Google Gemini 2.5
+  // 1P Google Gemini 2.5 (1.10x regional uplift)
   'gemini-2.5-pro': Object.freeze({
     inPer1M: 1.25,
     outPer1M: 10.0,
@@ -91,95 +96,59 @@ export const BUILTIN_MODEL_PRICING = Object.freeze({
     cacheReadLongPer1M: 0.25,
     isThirdParty: false,
   }),
-  'gemini-2.5-flash-lite': Object.freeze({ inPer1M: 0.1, outPer1M: 0.4, cacheReadPer1M: 0.01, isThirdParty: false }),
   'gemini-2.5-flash': Object.freeze({ inPer1M: 0.3, outPer1M: 2.5, cacheReadPer1M: 0.03, isThirdParty: false }),
-  // 3P Anthropic Claude 5.x / 4.6 / 4.5 / 4 (always bypasses 1P pooled quota)
-  'claude-opus-5': Object.freeze({
-    inPer1M: 5.0,
-    outPer1M: 25.0,
-    cacheReadPer1M: 0.5,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 10.0,
-    outLongPer1M: 37.5,
-    cacheReadLongPer1M: 1.0,
+  'gemini-2.5-flash-lite': Object.freeze({ inPer1M: 0.1, outPer1M: 0.4, cacheReadPer1M: 0.01, isThirdParty: false }),
+  // 3P Anthropic Claude on Model Garden (always bypasses 1P pooled quota; 0% FSP discount; 1.10x regional uplift)
+  // Prefix-matches -low / -medium / -high / -max reasoning effort variants.
+  'claude-opus-5-5': Object.freeze({ inPer1M: 4.0, outPer1M: 20.0, cacheReadPer1M: 0.2, isThirdParty: true }),
+  'claude-opus-5.5': Object.freeze({ inPer1M: 4.0, outPer1M: 20.0, cacheReadPer1M: 0.2, isThirdParty: true }),
+  'claude-opus-5': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-sonnet-5-5': Object.freeze({ inPer1M: 2.0, outPer1M: 10.0, cacheReadPer1M: 0.1, isThirdParty: true }),
+  'claude-sonnet-5.5': Object.freeze({ inPer1M: 2.0, outPer1M: 10.0, cacheReadPer1M: 0.1, isThirdParty: true }),
+  'claude-sonnet-5': Object.freeze({ inPer1M: 2.0, outPer1M: 10.0, cacheReadPer1M: 0.2, isThirdParty: true }),
+  'claude-haiku-5-5': Object.freeze({
+    inPer1M: 0.1,
+    outPer1M: 0.5,
+    cacheReadPer1M: 0.01,
+    longCtxThreshold: 100_000,
+    longCtxInclusive: true,
+    inLongPer1M: 0.5,
+    outLongPer1M: 2.5,
+    cacheReadLongPer1M: 0.05,
     isThirdParty: true,
   }),
-  'claude-opus-4-6': Object.freeze({
-    inPer1M: 5.0,
-    outPer1M: 25.0,
-    cacheReadPer1M: 0.5,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 10.0,
-    outLongPer1M: 37.5,
-    cacheReadLongPer1M: 1.0,
+  'claude-haiku-5.5': Object.freeze({
+    inPer1M: 0.1,
+    outPer1M: 0.5,
+    cacheReadPer1M: 0.01,
+    longCtxThreshold: 100_000,
+    longCtxInclusive: true,
+    inLongPer1M: 0.5,
+    outLongPer1M: 2.5,
+    cacheReadLongPer1M: 0.05,
     isThirdParty: true,
   }),
-  'claude-opus-4.6': Object.freeze({
-    inPer1M: 5.0,
-    outPer1M: 25.0,
-    cacheReadPer1M: 0.5,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 10.0,
-    outLongPer1M: 37.5,
-    cacheReadLongPer1M: 1.0,
-    isThirdParty: true,
-  }),
-  'claude-opus-4-5': Object.freeze({
-    inPer1M: 5.0,
-    outPer1M: 25.0,
-    cacheReadPer1M: 0.5,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 10.0,
-    outLongPer1M: 37.5,
-    cacheReadLongPer1M: 1.0,
-    isThirdParty: true,
-  }),
-  'claude-opus-4.5': Object.freeze({
-    inPer1M: 5.0,
-    outPer1M: 25.0,
-    cacheReadPer1M: 0.5,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 10.0,
-    outLongPer1M: 37.5,
-    cacheReadLongPer1M: 1.0,
-    isThirdParty: true,
-  }),
-  'claude-opus-4': Object.freeze({ inPer1M: 15.0, outPer1M: 75.0, cacheReadPer1M: 1.5, isThirdParty: true }),
-  'claude-sonnet-5': Object.freeze({
-    inPer1M: 3.0,
-    outPer1M: 15.0,
-    cacheReadPer1M: 0.3,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 6.0,
-    outLongPer1M: 22.5,
-    cacheReadLongPer1M: 0.6,
-    isThirdParty: true,
-  }),
-  'claude-sonnet-4-6': Object.freeze({
-    inPer1M: 3.0,
-    outPer1M: 15.0,
-    cacheReadPer1M: 0.3,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 6.0,
-    outLongPer1M: 22.5,
-    cacheReadLongPer1M: 0.6,
-    isThirdParty: true,
-  }),
-  'claude-sonnet-4.6': Object.freeze({
-    inPer1M: 3.0,
-    outPer1M: 15.0,
-    cacheReadPer1M: 0.3,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 6.0,
-    outLongPer1M: 22.5,
-    cacheReadLongPer1M: 0.6,
-    isThirdParty: true,
-  }),
+  'claude-fable-5-2': Object.freeze({ inPer1M: 8.0, outPer1M: 40.0, cacheReadPer1M: 0.2, isThirdParty: true }),
+  'claude-fable-5.2': Object.freeze({ inPer1M: 8.0, outPer1M: 40.0, cacheReadPer1M: 0.2, isThirdParty: true }),
+  'claude-fable-5-1': Object.freeze({ inPer1M: 10.0, outPer1M: 50.0, cacheReadPer1M: 0.25, isThirdParty: true }),
+  'claude-fable-5.1': Object.freeze({ inPer1M: 10.0, outPer1M: 50.0, cacheReadPer1M: 0.25, isThirdParty: true }),
+  'claude-fable-5': Object.freeze({ inPer1M: 10.0, outPer1M: 50.0, cacheReadPer1M: 1.0, isThirdParty: true }),
+  'claude-opus-4-8': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4.8': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4-7': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4.7': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4-6': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4.6': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4-5': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-opus-4.5': Object.freeze({ inPer1M: 5.0, outPer1M: 25.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'claude-sonnet-4-6': Object.freeze({ inPer1M: 3.0, outPer1M: 15.0, cacheReadPer1M: 0.3, isThirdParty: true }),
+  'claude-sonnet-4.6': Object.freeze({ inPer1M: 3.0, outPer1M: 15.0, cacheReadPer1M: 0.3, isThirdParty: true }),
   'claude-sonnet-4-5': Object.freeze({
     inPer1M: 3.0,
     outPer1M: 15.0,
     cacheReadPer1M: 0.3,
     longCtxThreshold: LONG_CONTEXT_THRESHOLD,
+    longCtxInclusive: true,
     inLongPer1M: 6.0,
     outLongPer1M: 22.5,
     cacheReadLongPer1M: 0.6,
@@ -190,31 +159,157 @@ export const BUILTIN_MODEL_PRICING = Object.freeze({
     outPer1M: 15.0,
     cacheReadPer1M: 0.3,
     longCtxThreshold: LONG_CONTEXT_THRESHOLD,
+    longCtxInclusive: true,
     inLongPer1M: 6.0,
     outLongPer1M: 22.5,
     cacheReadLongPer1M: 0.6,
     isThirdParty: true,
   }),
-  'claude-sonnet-4': Object.freeze({
-    inPer1M: 3.0,
-    outPer1M: 15.0,
-    cacheReadPer1M: 0.3,
-    longCtxThreshold: LONG_CONTEXT_THRESHOLD,
-    inLongPer1M: 6.0,
-    outLongPer1M: 22.5,
-    cacheReadLongPer1M: 0.6,
+  'claude-haiku-4-5': Object.freeze({ inPer1M: 1.0, outPer1M: 5.0, cacheReadPer1M: 0.1, isThirdParty: true }),
+  'claude-haiku-4.5': Object.freeze({ inPer1M: 1.0, outPer1M: 5.0, cacheReadPer1M: 0.1, isThirdParty: true }),
+  // 3P OpenAI Partner & Open MaaS Models on Model Garden (always bypasses 1P pooled quota; 0% FSP discount)
+  'gpt-oss-120b': Object.freeze({ inPer1M: 0.09, outPer1M: 0.36, cacheReadPer1M: 0.09, noRegionalUplift: true, isThirdParty: true }),
+  'gpt-oss-20b': Object.freeze({ inPer1M: 0.07, outPer1M: 0.25, cacheReadPer1M: 0.007, noRegionalUplift: true, isThirdParty: true }),
+  'gpt-6.3-astra': Object.freeze({
+    inPer1M: 8.0,
+    outPer1M: 40.0,
+    cacheReadPer1M: 0.4,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 16.0,
+    outLongPer1M: 60.0,
+    cacheReadLongPer1M: 0.8,
     isThirdParty: true,
   }),
-  'claude-haiku-4': Object.freeze({ inPer1M: 1.0, outPer1M: 5.0, cacheReadPer1M: 0.1, isThirdParty: true }),
-  'claude-haiku': Object.freeze({ inPer1M: 1.0, outPer1M: 5.0, cacheReadPer1M: 0.1, isThirdParty: true }),
-  // 3P OpenAI / GPT models (always bypasses 1P pooled quota)
-  'gpt-oss-120b': Object.freeze({ inPer1M: 0.15, outPer1M: 0.6, cacheReadPer1M: 0.075, isThirdParty: true }),
-  'gpt-oss': Object.freeze({ inPer1M: 0.15, outPer1M: 0.6, cacheReadPer1M: 0.075, isThirdParty: true }),
-  'gpt-5-mini': Object.freeze({ inPer1M: 0.25, outPer1M: 2.0, cacheReadPer1M: 0.025, isThirdParty: true }),
-  'gpt-5': Object.freeze({ inPer1M: 2.5, outPer1M: 10.0, cacheReadPer1M: 0.625, isThirdParty: true }),
-  'gpt-4o-mini': Object.freeze({ inPer1M: 0.15, outPer1M: 0.6, cacheReadPer1M: 0.075, isThirdParty: true }),
-  'gpt-4o': Object.freeze({ inPer1M: 2.5, outPer1M: 10.0, cacheReadPer1M: 1.25, isThirdParty: true }),
-  'gpt-4.1': Object.freeze({ inPer1M: 2.0, outPer1M: 8.0, cacheReadPer1M: 0.5, isThirdParty: true }),
+  'gpt-6-3-astra': Object.freeze({
+    inPer1M: 8.0,
+    outPer1M: 40.0,
+    cacheReadPer1M: 0.4,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 16.0,
+    outLongPer1M: 60.0,
+    cacheReadLongPer1M: 0.8,
+    isThirdParty: true,
+  }),
+  'gpt-6.2-astra': Object.freeze({
+    inPer1M: 8.0,
+    outPer1M: 40.0,
+    cacheReadPer1M: 0.4,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 16.0,
+    outLongPer1M: 60.0,
+    cacheReadLongPer1M: 0.8,
+    isThirdParty: true,
+  }),
+  'gpt-6-2-astra': Object.freeze({
+    inPer1M: 8.0,
+    outPer1M: 40.0,
+    cacheReadPer1M: 0.4,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 16.0,
+    outLongPer1M: 60.0,
+    cacheReadLongPer1M: 0.8,
+    isThirdParty: true,
+  }),
+  'gpt-6.0-astra': Object.freeze({
+    inPer1M: 10.0,
+    outPer1M: 50.0,
+    cacheReadPer1M: 1.0,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 20.0,
+    outLongPer1M: 75.0,
+    cacheReadLongPer1M: 2.0,
+    isThirdParty: true,
+  }),
+  'gpt-6-0-astra': Object.freeze({
+    inPer1M: 10.0,
+    outPer1M: 50.0,
+    cacheReadPer1M: 1.0,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 20.0,
+    outLongPer1M: 75.0,
+    cacheReadLongPer1M: 2.0,
+    isThirdParty: true,
+  }),
+  'gpt-6.2-sol': Object.freeze({
+    inPer1M: 2.0,
+    outPer1M: 10.0,
+    cacheReadPer1M: 0.1,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 4.0,
+    outLongPer1M: 15.0,
+    cacheReadLongPer1M: 0.2,
+    isThirdParty: true,
+  }),
+  'gpt-6-2-sol': Object.freeze({
+    inPer1M: 2.0,
+    outPer1M: 10.0,
+    cacheReadPer1M: 0.1,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 4.0,
+    outLongPer1M: 15.0,
+    cacheReadLongPer1M: 0.2,
+    isThirdParty: true,
+  }),
+  'gpt-6.1-sol': Object.freeze({
+    inPer1M: 2.0,
+    outPer1M: 10.0,
+    cacheReadPer1M: 0.1,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 4.0,
+    outLongPer1M: 15.0,
+    cacheReadLongPer1M: 0.2,
+    isThirdParty: true,
+  }),
+  'gpt-6-1-sol': Object.freeze({
+    inPer1M: 2.0,
+    outPer1M: 10.0,
+    cacheReadPer1M: 0.1,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 4.0,
+    outLongPer1M: 15.0,
+    cacheReadLongPer1M: 0.2,
+    isThirdParty: true,
+  }),
+  'gpt-6.1-terra': Object.freeze({
+    inPer1M: 1.0,
+    outPer1M: 5.0,
+    cacheReadPer1M: 0.05,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 2.0,
+    outLongPer1M: 7.5,
+    cacheReadLongPer1M: 0.1,
+    isThirdParty: true,
+  }),
+  'gpt-6-1-terra': Object.freeze({
+    inPer1M: 1.0,
+    outPer1M: 5.0,
+    cacheReadPer1M: 0.05,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 2.0,
+    outLongPer1M: 7.5,
+    cacheReadLongPer1M: 0.1,
+    isThirdParty: true,
+  }),
+  'gpt-6.0-luna': Object.freeze({
+    inPer1M: 0.1,
+    outPer1M: 0.5,
+    cacheReadPer1M: 0.01,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 0.2,
+    outLongPer1M: 0.75,
+    cacheReadLongPer1M: 0.02,
+    isThirdParty: true,
+  }),
+  'gpt-6-0-luna': Object.freeze({
+    inPer1M: 0.1,
+    outPer1M: 0.5,
+    cacheReadPer1M: 0.01,
+    longCtxThreshold: 272_000,
+    inLongPer1M: 0.2,
+    outLongPer1M: 0.75,
+    cacheReadLongPer1M: 0.02,
+    isThirdParty: true,
+  }),
 });
 
 function isValidTimeZone(tz) {
@@ -299,7 +394,7 @@ function lookupModelPricing(modelName, overrides = null) {
     let bestKey = '';
     for (const key of Object.keys(table)) {
       const k = key.toLowerCase();
-      if (m === k || m.startsWith(`${k}-`) || m.startsWith(`${k}.`) || m.startsWith(`${k}_`) || m.startsWith(k)) {
+      if (m === k || m.startsWith(`${k}-`) || m.startsWith(`${k}.`) || m.startsWith(`${k}_`)) {
         if (k.length > bestKey.length) bestKey = key;
       }
     }
@@ -310,7 +405,8 @@ function lookupModelPricing(modelName, overrides = null) {
 
 // Estimates pay-as-you-go USD strictly from model + token counts (used when log metadata omits
 // estimatedPaygCostUsd / actualOverageChargeUsd). Thinking tokens are priced at output rate;
-// cachedContentTokenCount is a subset of promptTokenCount; non-global regions apply 1.10x.
+// cachedContentTokenCount is a subset of promptTokenCount; non-global regions apply 1.10x unless
+// rate.noRegionalUplift is true; CONTRACT_DISCOUNT_MULTIPLIER applies strictly to 1P models.
 export function estimateCostFromTokenRateCard(entry, cfg = {}) {
   const meta = entry?.jsonPayload?.metadata || {};
   const model = normalizeModelName(entry?.labels?.model || meta.model || meta.modelVersion || '');
@@ -329,21 +425,26 @@ export function estimateCostFromTokenRateCard(entry, cfg = {}) {
   const uncachedPrompt = Math.max(0, prompt - cached);
   const outputBillable = (candidatesTokens ?? 0) + thoughtsTokens;
 
-  const useLong = Boolean(rate.longCtxThreshold && prompt > rate.longCtxThreshold);
+  const useLong = Boolean(
+    rate.longCtxThreshold &&
+      (rate.longCtxInclusive ? prompt >= rate.longCtxThreshold : prompt > rate.longCtxThreshold),
+  );
   const inPer1M = useLong && Number.isFinite(rate.inLongPer1M) ? rate.inLongPer1M : rate.inPer1M;
   const outPer1M = useLong && Number.isFinite(rate.outLongPer1M) ? rate.outLongPer1M : rate.outPer1M;
   const cacheReadPer1M = useLong && Number.isFinite(rate.cacheReadLongPer1M)
     ? rate.cacheReadLongPer1M
     : Number.isFinite(rate.cacheReadPer1M)
       ? rate.cacheReadPer1M
-      : inPer1M * 0.1;
+      : inPer1M;
 
   const region = String(entry?.resource?.labels?.location || entry?.labels?.location || meta.location || 'global')
     .trim()
     .toLowerCase();
-  const regionalMultiplier = region && region !== 'global' ? REGIONAL_PRICING_MULTIPLIER : 1.0;
+  const regionalMultiplier =
+    !rate.noRegionalUplift && region && region !== 'global' ? REGIONAL_PRICING_MULTIPLIER : 1.0;
+  const thirdParty = Boolean(rate.isThirdParty || isThirdPartyModel(model, entry?.labels?.model_provider));
   const discountMultiplier =
-    Number.isFinite(cfg.contractDiscountMultiplier) && cfg.contractDiscountMultiplier > 0
+    !thirdParty && Number.isFinite(cfg.contractDiscountMultiplier) && cfg.contractDiscountMultiplier > 0
       ? cfg.contractDiscountMultiplier
       : 1.0;
 
@@ -356,7 +457,7 @@ export function estimateCostFromTokenRateCard(entry, cfg = {}) {
     longContext: useLong,
     regionalMultiplier,
     discountMultiplier,
-    isThirdParty: Boolean(rate.isThirdParty || isThirdPartyModel(model, entry?.labels?.model_provider)),
+    isThirdParty: thirdParty,
   };
 }
 
@@ -533,7 +634,13 @@ function parseModelPricingJson(raw) {
     if (!Number.isFinite(inPer1M) || inPer1M < 0 || !Number.isFinite(outPer1M) || outPer1M < 0) {
       return { ok: false, error: `MODEL_PRICING_JSON rates for ${k} must be non-negative numbers` };
     }
-    const entry = { inPer1M, outPer1M, isThirdParty: Boolean(v.isThirdParty) };
+    const entry = {
+      inPer1M,
+      outPer1M,
+      isThirdParty: Boolean(v.isThirdParty),
+      longCtxInclusive: Boolean(v.longCtxInclusive),
+      noRegionalUplift: Boolean(v.noRegionalUplift),
+    };
     if (v.cacheReadPer1M !== undefined) {
       const cr = Number(v.cacheReadPer1M);
       if (!Number.isFinite(cr) || cr < 0) return { ok: false, error: `MODEL_PRICING_JSON cacheReadPer1M invalid for ${k}` };

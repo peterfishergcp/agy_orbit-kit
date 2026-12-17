@@ -838,7 +838,51 @@ test('Idea 1: quotaType (NOOP/REGULAR/OVERAGE) & 3P models separate inQuotaUsd, 
   assert.equal(gpt.thirdPartyUsd, 1.8);
 });
 
-test('Idea 1: built-in token-count rate card covers 1P/3P, thinking tokens, >200K long-context, 1.10x regional, discount, and MODEL_PRICING_JSON', () => {
+test('Idea 1: built-in Model Garden token-count rate card covers verified 1P/3P rates, inclusive/exclusive cliffs, regional uplift, 0% 3P FSP discount, and MODEL_PRICING_JSON', () => {
+  // 1P Gemini 4 Carbon ($4/$20, matches -cyber-permissive), Argon ($4/$20), Neon ($3/$15 flat), Hydrogen ($1.50/$7.50)
+  const g4Carbon = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gemini-4-carbon-cyber-permissive' },
+      jsonPayload: { metadata: { promptTokenCount: '1000000', candidatesTokenCount: '100000' } },
+    },
+    cfg
+  );
+  assert.ok(Math.abs(g4Carbon.usd - 6.0) < 1e-6, `expected Carbon 6.00 got ${g4Carbon.usd}`);
+
+  const g4Argon = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gemini-4-argon' },
+      jsonPayload: { metadata: { promptTokenCount: '500000', candidatesTokenCount: '50000' } },
+    },
+    cfg
+  );
+  assert.ok(Math.abs(g4Argon.usd - 3.0) < 1e-6, `expected Argon 3.00 got ${g4Argon.usd}`);
+
+  // 1P Gemini 4 Neon stays flat across 1M context (no >200K cliff): 300K * $3.00 = $0.90; 50K * $15.00 = $0.75 -> $1.65
+  const g4Neon = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gemini-4-neon' },
+      jsonPayload: { metadata: { promptTokenCount: '300000', candidatesTokenCount: '50000' } },
+    },
+    cfg
+  );
+  assert.equal(g4Neon.longContext, false);
+  assert.ok(Math.abs(g4Neon.usd - 1.65) < 1e-6);
+
+  // 1P Gemini 4 Hydrogen ($1.50/$7.50): 1M in + 100K out = $1.50 + $0.75 = $2.25
+  const g4Hydro = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gemini-4-hydrogen' },
+      jsonPayload: { metadata: { promptTokenCount: '1000000', candidatesTokenCount: '100000' } },
+    },
+    cfg
+  );
+  assert.ok(Math.abs(g4Hydro.usd - 2.25) < 1e-6);
+
   // 1P Gemini 3.1 Pro <= 200K: 100K prompt (40K cached -> 60K uncached * $2 + 40K * $0.20 = $0.128) + (10K out + 20K thoughts) * $12 = $0.36 -> $0.488
   const g31Std = parseLogEntry(
     {
@@ -878,23 +922,95 @@ test('Idea 1: built-in token-count rate card covers 1P/3P, thinking tokens, >200
   );
   assert.ok(Math.abs(g31LongReg.usd - 2.31) < 1e-6, `expected 2.31 got ${g31LongReg.usd}`);
 
-  // 1P Gemini 4 Neon stays flat 1M context (no >200K cliff): 300K * $3.00 = $0.90; 50K * $15.00 = $0.75 -> $1.65
-  const g4Flat = estimateCostFromTokenRateCard(
+  // 3P Claude Opus 5.5 ($4/$20 flat, NO >200K cliff, matches -high): 300K in * $4 = $1.20 + 50K out * $20 = $1.00 -> $2.20
+  const claudeOpus55 = estimateCostFromTokenRateCard(
     {
       resource: { labels: { location: 'global' } },
-      labels: { model: 'gemini-4-neon' },
+      labels: { model: 'claude-opus-5-5-high' },
       jsonPayload: { metadata: { promptTokenCount: '300000', candidatesTokenCount: '50000' } },
     },
     cfg
   );
-  assert.equal(g4Flat.longContext, false);
-  assert.ok(Math.abs(g4Flat.usd - 1.65) < 1e-6);
+  assert.equal(claudeOpus55.longContext, false);
+  assert.equal(claudeOpus55.isThirdParty, true);
+  assert.ok(Math.abs(claudeOpus55.usd - 2.2) < 1e-6, `expected Opus 5.5 2.20 got ${claudeOpus55.usd}`);
 
-  // 3P Claude Opus 4.6 + CONTRACT_DISCOUNT_MULTIPLIER=0.80:
-  // 100K prompt * $5.00 = $0.50; 20K out * $25.00 = $0.50 -> $1.00 * 0.80 = $0.80 (and marked 3P/overage)
+  // 3P Claude Sonnet 5.5 ($2/$10 flat, NO >200K cliff, matches -medium): 300K in * $2 = $0.60 + 50K out * $10 = $0.50 -> $1.10
+  const claudeSonnet55 = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'claude-sonnet-5-5-medium' },
+      jsonPayload: { metadata: { promptTokenCount: '300000', candidatesTokenCount: '50000' } },
+    },
+    cfg
+  );
+  assert.equal(claudeSonnet55.longContext, false);
+  assert.ok(Math.abs(claudeSonnet55.usd - 1.1) < 1e-6, `expected Sonnet 5.5 1.10 got ${claudeSonnet55.usd}`);
+
+  // 3P Claude Haiku 5.5 inclusive 100K cliff:
+  // 99,999 in -> standard ($0.10/$0.50); 100,000 in -> long-context ($0.50/$2.50): 100K * $0.50 + 20K * $2.50 = $0.05 + $0.05 = $0.10
+  const haikuBelow = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'claude-haiku-5-5' },
+      jsonPayload: { metadata: { promptTokenCount: '99999', candidatesTokenCount: '20000' } },
+    },
+    cfg
+  );
+  assert.equal(haikuBelow.longContext, false);
+  assert.ok(Math.abs(haikuBelow.usd - (99999 * 0.1 + 20000 * 0.5) / 1e6) < 1e-6);
+
+  const haikuAt100k = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'claude-haiku-5-5' },
+      jsonPayload: { metadata: { promptTokenCount: '100000', candidatesTokenCount: '20000' } },
+    },
+    cfg
+  );
+  assert.equal(haikuAt100k.longContext, true);
+  assert.ok(Math.abs(haikuAt100k.usd - 0.1) < 1e-6, `expected Haiku 5.5 >=100K 0.10 got ${haikuAt100k.usd}`);
+
+  // 3P gpt-oss-120b ($0.09/$0.36, noRegionalUplift: true -> stays 1.0x even in us-central1)
+  const gptOss120b = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'us-central1' } },
+      labels: { model: 'gpt-oss-120b' },
+      jsonPayload: { metadata: { promptTokenCount: '1000000', candidatesTokenCount: '500000' } },
+    },
+    cfg
+  );
+  assert.equal(gptOss120b.regionalMultiplier, 1.0);
+  assert.equal(gptOss120b.isThirdParty, true);
+  assert.ok(Math.abs(gptOss120b.usd - 0.27) < 1e-6, `expected gpt-oss-120b 0.27 got ${gptOss120b.usd}`);
+
+  // 3P gpt-6.3-astra (>272K long-context cliff): 300K in * $16 + 50K out * $60 = $4.80 + $3.00 = $7.80
+  const gptAstra = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gpt-6.3-astra' },
+      jsonPayload: { metadata: { promptTokenCount: '300000', candidatesTokenCount: '50000' } },
+    },
+    cfg
+  );
+  assert.equal(gptAstra.longContext, true);
+  assert.ok(Math.abs(gptAstra.usd - 7.8) < 1e-6);
+
+  // CONTRACT_DISCOUNT_MULTIPLIER=0.80 applies ONLY to 1P Google models; 3P models ALWAYS get 0% FSP discount (1.0x)
   const { cfg: discCfg, errors: e1 } = loadConfig({ ...env, CONTRACT_DISCOUNT_MULTIPLIER: '0.8' });
   assert.equal(e1.length, 0);
-  const claudeOpus = parseLogEntry(
+  const discounted1p = estimateCostFromTokenRateCard(
+    {
+      resource: { labels: { location: 'global' } },
+      labels: { model: 'gemini-4-carbon' },
+      jsonPayload: { metadata: { promptTokenCount: '1000000', candidatesTokenCount: '100000' } },
+    },
+    discCfg
+  );
+  assert.equal(discounted1p.discountMultiplier, 0.8);
+  assert.ok(Math.abs(discounted1p.usd - 4.8) < 1e-6, `expected discounted 1P Carbon 4.80 got ${discounted1p.usd}`);
+
+  const undiscounted3p = parseLogEntry(
     {
       logName: LOG,
       insertId: 'tc3',
@@ -904,9 +1020,22 @@ test('Idea 1: built-in token-count rate card covers 1P/3P, thinking tokens, >200
     },
     discCfg
   );
-  assert.ok(Math.abs(claudeOpus.usd - 0.8) < 1e-6);
-  assert.equal(claudeOpus.thirdPartyUsd, claudeOpus.usd);
-  assert.equal(claudeOpus.inQuotaUsd, 0);
+  // 100K * $5 + 20K * $25 = $1.00 (NOT discounted to $0.80 because 3P models have 0% FSP discount)
+  assert.ok(Math.abs(undiscounted3p.usd - 1.0) < 1e-6, `expected undiscounted 3P Opus 4.6 1.00 got ${undiscounted3p.usd}`);
+  assert.equal(undiscounted3p.thirdPartyUsd, undiscounted3p.usd);
+  assert.equal(undiscounted3p.inQuotaUsd, 0);
+
+  // Unlisted/synthetic models are NOT guessed (return null -> fall through to WTU fallback or unpriced)
+  for (const unlisted of ['gemini-4-pro', 'gemini-4-flash', 'claude-opus-4', 'gpt-5', 'gpt-4o']) {
+    assert.equal(
+      estimateCostFromTokenRateCard(
+        { labels: { model: unlisted }, jsonPayload: { metadata: { promptTokenCount: '10000', candidatesTokenCount: '1000' } } },
+        cfg
+      ),
+      null,
+      `unlisted model ${unlisted} must not match built-in card`
+    );
+  }
 
   // MODEL_PRICING_JSON override takes precedence over built-in card
   const { cfg: customCfg, errors: e2 } = loadConfig({

@@ -109,8 +109,8 @@ Antigravity shows a generic message: "Agent execution terminated due to error". 
 | `CLIENT_NAME_REGEX` | `^antigravity($\|_)` | Case-insensitive regex matched against `labels.client_name` when present so non-AGY clients (Android Studio / GE web app) are skipped |
 | `ALLOW_EMPTY_CLIENT_NAME` | `true` | Allow entries where `labels.client_name` is omitted/empty (set `false` to strictly require `labels.client_name`) |
 | `COST_BASIS` | `estimated` | `estimated` counts every non-NOOP call at pay-as-you-go price; `overage` counts only billed overage + 3P PayGo |
-| `CONTRACT_DISCOUNT_MULTIPLIER` | `1.0` | Optional multiplier applied to the built-in per-model token rate card fallback (for example `0.85` for a 15% contract discount) |
-| `MODEL_PRICING_JSON` | unset | Optional JSON map overriding built-in per-model token rates (`{"model":{"inPer1M":...,"outPer1M":...,"cacheReadPer1M":...}}`) |
+| `CONTRACT_DISCOUNT_MULTIPLIER` | `1.0` | Optional multiplier applied to **1P Google models only** in the built-in Model Garden token rate card fallback (for example `0.85` for a 15% FSP/contract discount; 3P partner models always use `1.0` since FSP discounts are 0% on 3P models — verified 2026-12-17 against [1P Model Garden pricing](https://cloud.google.com/model-garden/pricing), [3P Partner pricing](https://cloud.google.com/model-garden/partner-models/pricing), and [Gemini Enterprise overages](https://docs.cloud.google.com/gemini/enterprise/docs/overages)) |
+| `MODEL_PRICING_JSON` | unset | Optional JSON map overriding built-in Model Garden per-model token rates (`{"model":{"inPer1M":...,"outPer1M":...,"cacheReadPer1M":...,"longCtxThreshold":...,"longCtxInclusive":false,"noRegionalUplift":false}}`) |
 | `VELOCITY_CAP_USD` | `0` (off) | Spend within the window that triggers a runaway-loop cooldown |
 | `VELOCITY_WINDOW_MIN` | `5` | Window for the velocity check |
 | `COOLDOWN_MIN` | `60` | Length of a cooldown |
