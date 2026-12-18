@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "updatedAt": "2026-12-14T13:00:00Z",
+  "updatedAt": "2026-12-18T17:30:00Z",
   "cadence": "MWF",
   "activeId": "2026-12-14-mon-slides",
   "items": [
@@ -50,27 +50,27 @@
       "localSkillId": "ob-doc-design"
     },
     {
-      "id": "2026-12-23-wed-btw",
+      "id": "2026-12-23-wed-weekly-impact",
       "daySlot": "WED",
       "publishDate": "2026-12-23",
+      "category": "workflow-recipe",
+      "badge": "Wednesday Recipe · Year-End Impact",
+      "title": "Capture Your Year-End Impact Ledger Before OOO",
+      "summary": "Roll up completed action items and initiative milestones from your workspace memory into a 3-altitude summary for 1:1s, QBRs, and annual reviews before the holiday break.",
+      "ctaLabel": "Try /ob-weekly-impact →",
+      "localSkillId": "ob-weekly-impact"
+    },
+    {
+      "id": "2026-12-25-fri-btw",
+      "daySlot": "FRI",
+      "publishDate": "2026-12-25",
       "category": "slash-command",
-      "badge": "Wednesday Tip · /btw",
+      "badge": "Holiday Tip · /btw",
       "title": "Ask Side Questions Without Losing Focus",
       "summary": "Built into Antigravity Desktop with no install required. Prefix a quick tangent with /btw to get a read-only answer without interrupting your main task or cluttering context.",
       "ctaLabel": "Try /btw →",
       "slashCommand": "/btw",
       "docsUrl": "https://antigravity.google/docs/slash-commands/"
-    },
-    {
-      "id": "2026-12-25-fri-weekly-impact",
-      "daySlot": "FRI",
-      "publishDate": "2026-12-25",
-      "category": "workflow-recipe",
-      "badge": "Friday Recipe · Year-End Impact",
-      "title": "Capture Your Year-End Impact Ledger",
-      "summary": "Roll up completed action items and initiative milestones from your workspace memory into a 3-altitude summary for 1:1s, QBRs, and annual reviews.",
-      "ctaLabel": "Try /ob-weekly-impact →",
-      "localSkillId": "ob-weekly-impact"
     },
     {
       "id": "2026-12-28-mon-daily-brief",
@@ -105,6 +105,108 @@
       "summary": "Learn when to pair a frontier Gemini 4 Planner with fast Gemini 4 Hydrogen execution for quicker turnaround and lower quota burn on complex tasks.",
       "ctaLabel": "Try /ob-orchestrator-guide →",
       "localSkillId": "ob-orchestrator-guide"
+    },
+    {
+      "id": "2027-01-04-mon-break-down-meeting",
+      "daySlot": "MON",
+      "publishDate": "2027-01-04",
+      "category": "skill-drop",
+      "badge": "Monday Skill Drop · /ob-break-down-meeting",
+      "title": "Turn Recordings & Notes Into Action Briefs",
+      "summary": "Break down Calendar meetings, Meet recordings, Gemini Notes, or transcripts into a plain-English TL;DR, timestamped themes, external-safe splits, and owner action tables.",
+      "ctaLabel": "Try /ob-break-down-meeting →",
+      "localSkillId": "ob-break-down-meeting"
+    },
+    {
+      "id": "2027-01-06-wed-plan",
+      "daySlot": "WED",
+      "publishDate": "2027-01-06",
+      "category": "slash-command",
+      "badge": "Wednesday Tip · /plan",
+      "title": "Map Out Complex Tasks Before Running With /plan",
+      "summary": "Built into Antigravity Desktop with no install required. Start multi-step deliverables with /plan so you can review steps and assumptions before any edits or runs happen.",
+      "ctaLabel": "Try /plan →",
+      "slashCommand": "/plan",
+      "docsUrl": "https://antigravity.google/docs/slash-commands/"
+    },
+    {
+      "id": "2027-01-08-fri-dashboard",
+      "daySlot": "FRI",
+      "publishDate": "2027-01-08",
+      "category": "workflow-recipe",
+      "badge": "Friday Recipe · /ob-dashboard",
+      "title": "Build Serverless Executive KPI Dashboards",
+      "summary": "Generate interactive branded KPI dashboards that render visually inside Orbit Preview with 1-click Chrome/Edge standalone HTML download and zero local servers.",
+      "ctaLabel": "Try /ob-dashboard →",
+      "localSkillId": "ob-dashboard"
+    },
+    {
+      "id": "2027-01-11-mon-foia-expert",
+      "daySlot": "MON",
+      "publishDate": "2027-01-11",
+      "category": "skill-drop",
+      "badge": "Monday Skill Drop · /ob-foia-expert",
+      "title": "Draft Compliant FOIA Queries & Vaughn Indexes",
+      "summary": "Formulate multi-corpus Vault and Purview discovery queries and review statutory segregability redactions under Federal and State Public Records Acts with a 4-part Vaughn Index.",
+      "ctaLabel": "Try /ob-foia-expert →",
+      "localSkillId": "ob-foia-expert"
+    },
+    {
+      "id": "2027-01-13-wed-grill-me",
+      "daySlot": "WED",
+      "publishDate": "2027-01-13",
+      "category": "slash-command",
+      "badge": "Wednesday Tip · /grill-me",
+      "title": "Pressure-Test Designs & Memos With /grill-me",
+      "summary": "Built into Antigravity Desktop. Run /grill-me before sending a high-stakes memo or architecture proposal to surface hidden gaps one focused question at a time.",
+      "ctaLabel": "Try /grill-me →",
+      "slashCommand": "/grill-me",
+      "docsUrl": "https://antigravity.google/docs/slash-commands/"
+    },
+    {
+      "id": "2027-01-15-fri-token-usage",
+      "daySlot": "FRI",
+      "publishDate": "2027-01-15",
+      "category": "setup-tip",
+      "badge": "Friday Enablement · /ob-token-usage",
+      "title": "Inspect Token Burn & Save Weekly Quota",
+      "summary": "Scan your local 5-hour, 7-day, and all-time token consumption, render an interactive Side Pane breakdown, and get concrete /compact and Orchestrator recommendations.",
+      "ctaLabel": "Try /ob-token-usage →",
+      "localSkillId": "ob-token-usage"
+    },
+    {
+      "id": "2027-01-18-mon-procurement",
+      "daySlot": "MON",
+      "publishDate": "2027-01-18",
+      "category": "skill-drop",
+      "badge": "Monday Skill Drop · /ob-legal-procurement",
+      "title": "Score Vendor Contracts & SOWs With a 1:3:9 Matrix",
+      "summary": "Review SaaS/AI agreements, SOWs, and RFPs against public-sector guardrails (sovereign immunity, non-appropriation, public records openness, and AI training opt-outs).",
+      "ctaLabel": "Try /ob-legal-procurement →",
+      "localSkillId": "ob-legal-procurement"
+    },
+    {
+      "id": "2027-01-20-wed-automation",
+      "daySlot": "WED",
+      "publishDate": "2027-01-20",
+      "category": "slash-command",
+      "badge": "Wednesday Tip · /automation",
+      "title": "Schedule Recurring Briefings With /automation",
+      "summary": "Built into Antigravity Desktop. Set up an opt-in recurring schedule (like a Monday morning brief or Friday closeout summary) that stays under your local control.",
+      "ctaLabel": "Try /automation →",
+      "slashCommand": "/automation",
+      "docsUrl": "https://antigravity.google/docs/slash-commands/"
+    },
+    {
+      "id": "2027-01-22-fri-deep-research",
+      "daySlot": "FRI",
+      "publishDate": "2027-01-22",
+      "category": "workflow-recipe",
+      "badge": "Friday Recipe · /ob-deep-research",
+      "title": "Run Parallel Multi-Agent Research With Citations",
+      "summary": "Fan out parallel subagents to survey regulations, compare agency benchmarks, and synthesize an executive-ready cited report in minutes.",
+      "ctaLabel": "Try /ob-deep-research →",
+      "localSkillId": "ob-deep-research"
     }
   ]
 }

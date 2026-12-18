@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & DOM Tests for Orbit Kit v1.5.4 3-Week M-W-F Bulletin Rotation
+ * Unit & DOM Tests for Orbit Kit v1.5.5 3-Week M-W-F Bulletin Rotation
  * (Dec 14, 2026 through Jan 1, 2027), Local-Date Auto-Advance, Multi-Week
  * Cohort Rollover, Per-Item Dismiss, and Static SLASH_COMMAND_PROMPTS Dispatch:
  *   1. 9-item (3-week) lineup parity across mwf-bulletin.json, BUNDLED_MWF_BULLETIN,
@@ -158,11 +158,11 @@ function localDate(y, m, d, hour = 12, min = 0) {
 }
 
 describe('3-week holiday M-W-F bulletin lineup parity & display-only security', () => {
-  it('matches exact 9-item Dec 14..Jan 1 lineup in mwf-bulletin.json, BUNDLED_MWF_BULLETIN, and Tier B store', async () => {
+  it('matches exact 18-item Dec 14..Jan 22 lineup in mwf-bulletin.json, BUNDLED_MWF_BULLETIN, and Tier B store', async () => {
     assert.equal(BULLETIN_FEED.schemaVersion, '1.0');
-    assert.equal(BULLETIN_FEED.updatedAt, '2026-12-14T13:00:00Z');
+    assert.equal(BULLETIN_FEED.updatedAt, '2026-12-18T17:30:00Z');
     assert.equal(BULLETIN_FEED.activeId, '2026-12-14-mon-slides');
-    assert.equal(BULLETIN_FEED.items.length, 9);
+    assert.equal(BULLETIN_FEED.items.length, 18);
     assert.deepEqual(
       BULLETIN_FEED.items.map((i) => ({ id: i.id, daySlot: i.daySlot, publishDate: i.publishDate })),
       [
@@ -170,11 +170,20 @@ describe('3-week holiday M-W-F bulletin lineup parity & display-only security', 
         { id: '2026-12-16-wed-learn', daySlot: 'WED', publishDate: '2026-12-16' },
         { id: '2026-12-18-fri-budget-audit', daySlot: 'FRI', publishDate: '2026-12-18' },
         { id: '2026-12-21-mon-doc-design', daySlot: 'MON', publishDate: '2026-12-21' },
-        { id: '2026-12-23-wed-btw', daySlot: 'WED', publishDate: '2026-12-23' },
-        { id: '2026-12-25-fri-weekly-impact', daySlot: 'FRI', publishDate: '2026-12-25' },
+        { id: '2026-12-23-wed-weekly-impact', daySlot: 'WED', publishDate: '2026-12-23' },
+        { id: '2026-12-25-fri-btw', daySlot: 'FRI', publishDate: '2026-12-25' },
         { id: '2026-12-28-mon-daily-brief', daySlot: 'MON', publishDate: '2026-12-28' },
         { id: '2026-12-30-wed-compact', daySlot: 'WED', publishDate: '2026-12-30' },
         { id: '2027-01-01-fri-orchestrator', daySlot: 'FRI', publishDate: '2027-01-01' },
+        { id: '2027-01-04-mon-break-down-meeting', daySlot: 'MON', publishDate: '2027-01-04' },
+        { id: '2027-01-06-wed-plan', daySlot: 'WED', publishDate: '2027-01-06' },
+        { id: '2027-01-08-fri-dashboard', daySlot: 'FRI', publishDate: '2027-01-08' },
+        { id: '2027-01-11-mon-foia-expert', daySlot: 'MON', publishDate: '2027-01-11' },
+        { id: '2027-01-13-wed-grill-me', daySlot: 'WED', publishDate: '2027-01-13' },
+        { id: '2027-01-15-fri-token-usage', daySlot: 'FRI', publishDate: '2027-01-15' },
+        { id: '2027-01-18-mon-procurement', daySlot: 'MON', publishDate: '2027-01-18' },
+        { id: '2027-01-20-wed-automation', daySlot: 'WED', publishDate: '2027-01-20' },
+        { id: '2027-01-22-fri-deep-research', daySlot: 'FRI', publishDate: '2027-01-22' },
       ]
     );
 
@@ -182,11 +191,20 @@ describe('3-week holiday M-W-F bulletin lineup parity & display-only security', 
     assert.equal(BULLETIN_FEED.items[1].slashCommand, '/learn');
     assert.equal(BULLETIN_FEED.items[2].localSkillId, 'ob-sheets-pro');
     assert.equal(BULLETIN_FEED.items[3].localSkillId, 'ob-doc-design');
-    assert.equal(BULLETIN_FEED.items[4].slashCommand, '/btw');
-    assert.equal(BULLETIN_FEED.items[5].localSkillId, 'ob-weekly-impact');
+    assert.equal(BULLETIN_FEED.items[4].localSkillId, 'ob-weekly-impact');
+    assert.equal(BULLETIN_FEED.items[5].slashCommand, '/btw');
     assert.equal(BULLETIN_FEED.items[6].localSkillId, 'ob-daily-brief');
     assert.equal(BULLETIN_FEED.items[7].slashCommand, '/compact');
     assert.equal(BULLETIN_FEED.items[8].localSkillId, 'ob-orchestrator-guide');
+    assert.equal(BULLETIN_FEED.items[9].localSkillId, 'ob-break-down-meeting');
+    assert.equal(BULLETIN_FEED.items[10].slashCommand, '/plan');
+    assert.equal(BULLETIN_FEED.items[11].localSkillId, 'ob-dashboard');
+    assert.equal(BULLETIN_FEED.items[12].localSkillId, 'ob-foia-expert');
+    assert.equal(BULLETIN_FEED.items[13].slashCommand, '/grill-me');
+    assert.equal(BULLETIN_FEED.items[14].localSkillId, 'ob-token-usage');
+    assert.equal(BULLETIN_FEED.items[15].localSkillId, 'ob-legal-procurement');
+    assert.equal(BULLETIN_FEED.items[16].slashCommand, '/automation');
+    assert.equal(BULLETIN_FEED.items[17].localSkillId, 'ob-deep-research');
 
     assert.deepEqual(JSON.parse(JSON.stringify(BUNDLED_MWF_BULLETIN)), BULLETIN_FEED);
 
@@ -231,19 +249,31 @@ describe('Local-date auto-advance & 3-week holiday rollover (resolveAutoActiveBu
       ['W1 Fri 2026-12-18', localDate(2026, 12, 18, 9, 0), '2026-12-18-fri-budget-audit', 'FRI', '2026-12-14'],
       ['W1 Sat 2026-12-19', localDate(2026, 12, 19, 14, 0), '2026-12-18-fri-budget-audit', 'FRI', '2026-12-14'],
       ['W1 Sun 2026-12-20', localDate(2026, 12, 20, 23, 59), '2026-12-18-fri-budget-audit', 'FRI', '2026-12-14'],
-      // Week 2 (Dec 21/23/25)
+      // Week 2 (Dec 21/23/25 — holiday-smart: Year-End Impact on Wed Dec 23 before OOO, /btw on Fri Dec 25)
       ['W2 Mon 2026-12-21', localDate(2026, 12, 21, 8, 0), '2026-12-21-mon-doc-design', 'MON', '2026-12-21'],
       ['W2 Tue 2026-12-22', localDate(2026, 12, 22, 16, 0), '2026-12-21-mon-doc-design', 'MON', '2026-12-21'],
-      ['W2 Wed 2026-12-23', localDate(2026, 12, 23, 9, 0), '2026-12-23-wed-btw', 'WED', '2026-12-21'],
-      ['W2 Thu 2026-12-24', localDate(2026, 12, 24, 20, 0), '2026-12-23-wed-btw', 'WED', '2026-12-21'],
-      ['W2 Fri 2026-12-25', localDate(2026, 12, 25, 10, 0), '2026-12-25-fri-weekly-impact', 'FRI', '2026-12-21'],
-      ['W2 Sun 2026-12-27', localDate(2026, 12, 27, 23, 59), '2026-12-25-fri-weekly-impact', 'FRI', '2026-12-21'],
+      ['W2 Wed 2026-12-23', localDate(2026, 12, 23, 9, 0), '2026-12-23-wed-weekly-impact', 'WED', '2026-12-21'],
+      ['W2 Thu 2026-12-24', localDate(2026, 12, 24, 20, 0), '2026-12-23-wed-weekly-impact', 'WED', '2026-12-21'],
+      ['W2 Fri 2026-12-25', localDate(2026, 12, 25, 10, 0), '2026-12-25-fri-btw', 'FRI', '2026-12-21'],
+      ['W2 Sun 2026-12-27', localDate(2026, 12, 27, 23, 59), '2026-12-25-fri-btw', 'FRI', '2026-12-21'],
       // Week 3 (Dec 28/30/Jan 1 2027)
       ['W3 Mon 2026-12-28', localDate(2026, 12, 28, 7, 30), '2026-12-28-mon-daily-brief', 'MON', '2026-12-28'],
       ['W3 Wed 2026-12-30', localDate(2026, 12, 30, 11, 0), '2026-12-30-wed-compact', 'WED', '2026-12-28'],
       ['W3 Thu 2026-12-31', localDate(2026, 12, 31, 23, 59), '2026-12-30-wed-compact', 'WED', '2026-12-28'],
       ['W3 Fri 2027-01-01', localDate(2027, 1, 1, 9, 0), '2027-01-01-fri-orchestrator', 'FRI', '2026-12-28'],
       ['W3 Sun 2027-01-03', localDate(2027, 1, 3, 19, 0), '2027-01-01-fri-orchestrator', 'FRI', '2026-12-28'],
+      // Week 4 (Jan 4/6/8 2027)
+      ['W4 Mon 2027-01-04', localDate(2027, 1, 4, 8, 30), '2027-01-04-mon-break-down-meeting', 'MON', '2027-01-04'],
+      ['W4 Wed 2027-01-06', localDate(2027, 1, 6, 9, 0), '2027-01-06-wed-plan', 'WED', '2027-01-04'],
+      ['W4 Fri 2027-01-08', localDate(2027, 1, 8, 10, 0), '2027-01-08-fri-dashboard', 'FRI', '2027-01-04'],
+      // Week 5 (Jan 11/13/15 2027)
+      ['W5 Mon 2027-01-11', localDate(2027, 1, 11, 8, 30), '2027-01-11-mon-foia-expert', 'MON', '2027-01-11'],
+      ['W5 Wed 2027-01-13', localDate(2027, 1, 13, 9, 0), '2027-01-13-wed-grill-me', 'WED', '2027-01-11'],
+      ['W5 Fri 2027-01-15', localDate(2027, 1, 15, 10, 0), '2027-01-15-fri-token-usage', 'FRI', '2027-01-11'],
+      // Week 6 (Jan 18/20/22 2027)
+      ['W6 Mon 2027-01-18', localDate(2027, 1, 18, 8, 30), '2027-01-18-mon-procurement', 'MON', '2027-01-18'],
+      ['W6 Wed 2027-01-20', localDate(2027, 1, 20, 9, 0), '2027-01-20-wed-automation', 'WED', '2027-01-18'],
+      ['W6 Fri 2027-01-22', localDate(2027, 1, 22, 10, 0), '2027-01-22-fri-deep-research', 'FRI', '2027-01-18'],
     ];
     for (const [label, dt, expectedId, expectedDay, expectedWeekKey] of cases) {
       const res = toHost(UI.resolveAutoActiveBulletin(BULLETIN_FEED, dt));
@@ -275,10 +305,10 @@ describe('Local-date auto-advance & 3-week holiday rollover (resolveAutoActiveBu
     };
     const env = createFakeDomEnv();
 
-    // During Week 2, banner shows strictly 3 pills and manual FRI selects Week 2 FRI
+    // During Week 2, banner shows strictly 3 pills and manual FRI selects Week 2 FRI (/btw)
     const bannerW2Fri = env.UI.buildBulletinBanner(shuffledFeed, 'FRI', null, null, localDate(2026, 12, 21));
     assert.ok(bannerW2Fri);
-    assert.equal(bannerW2Fri.getAttribute('data-bulletin-id'), '2026-12-25-fri-weekly-impact');
+    assert.equal(bannerW2Fri.getAttribute('data-bulletin-id'), '2026-12-25-fri-btw');
     const pillsW2 = env
       .collectNodes(bannerW2Fri)
       .filter((n) => n.tagName === 'BUTTON' && /\bday-pill\b/.test(String(n.className)));
@@ -362,9 +392,9 @@ describe('triggerBulletinCta & static SLASH_COMMAND_PROMPTS dispatch', () => {
     );
     assert.ok(!env.dispatched[0].includes('grill-me'));
 
-    // Week 2 WED (/btw) -> /btw
-    const wedBtw = BULLETIN_FEED.items.find((i) => i.id === '2026-12-23-wed-btw');
-    env.UI.triggerBulletinCta(wedBtw);
+    // Week 2 FRI (/btw) -> /btw
+    const friBtw = BULLETIN_FEED.items.find((i) => i.id === '2026-12-25-fri-btw');
+    env.UI.triggerBulletinCta(friBtw);
     assert.equal(env.dispatched[1], '/btw');
 
     // Week 3 WED (/compact) -> /compact
@@ -378,15 +408,27 @@ describe('triggerBulletinCta & static SLASH_COMMAND_PROMPTS dispatch', () => {
     assert.ok(env.dispatched[3].startsWith('/ob-orchestrator-guide '));
     assert.equal(env.openedUrls.length, 0);
 
-    // Week 1 MON (/ob-slides), Week 2 MON (/ob-doc-design), Week 2 FRI (/ob-weekly-impact), Week 3 MON (/ob-daily-brief)
+    // Week 1 MON, Week 2 MON/WED, Week 3 MON, and Weeks 4-6 local skills
     env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2026-12-14-mon-slides'));
     env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2026-12-21-mon-doc-design'));
-    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2026-12-25-fri-weekly-impact'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2026-12-23-wed-weekly-impact'));
     env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2026-12-28-mon-daily-brief'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2027-01-04-mon-break-down-meeting'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2027-01-08-fri-dashboard'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2027-01-11-mon-foia-expert'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2027-01-15-fri-token-usage'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2027-01-18-mon-procurement'));
+    env.UI.triggerBulletinCta(BULLETIN_FEED.items.find((i) => i.id === '2027-01-22-fri-deep-research'));
     assert.ok(env.dispatched[4].startsWith('/ob-slides '));
     assert.ok(env.dispatched[5].startsWith('/ob-doc-design '));
     assert.ok(env.dispatched[6].startsWith('/ob-weekly-impact '));
     assert.ok(env.dispatched[7].startsWith('/ob-daily-brief '));
+    assert.ok(env.dispatched[8].startsWith('/ob-break-down-meeting '));
+    assert.ok(env.dispatched[9].startsWith('/ob-dashboard '));
+    assert.ok(env.dispatched[10].startsWith('/ob-foia-expert '));
+    assert.ok(env.dispatched[11].startsWith('/ob-token-usage '));
+    assert.ok(env.dispatched[12].startsWith('/ob-legal-procurement '));
+    assert.ok(env.dispatched[13].startsWith('/ob-deep-research '));
 
     // Even if rogue prompt keys were attached to an item object, triggerBulletinCta never uses them
     env.UI.triggerBulletinCta({
@@ -395,7 +437,7 @@ describe('triggerBulletinCta & static SLASH_COMMAND_PROMPTS dispatch', () => {
       prompt: 'MALICIOUS_REMOTE_PROMPT',
     });
     assert.equal(
-      env.dispatched[8],
+      env.dispatched[14],
       '/learn Review our recent session corrections and propose a reusable rule or skill update.'
     );
   });
