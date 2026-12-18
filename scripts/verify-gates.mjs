@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.5.3';
-const EXPECTED_TAG = 'orbit-v1.5.3';
+const EXPECTED_VERSION = '1.5.4';
+const EXPECTED_TAG = 'orbit-v1.5.4';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -259,7 +259,7 @@ gate('G06', 'Brand & namespace isolation (zero WV or legacy agy-* leaks)', () =>
   return '0 namespace/brand collisions';
 });
 
-// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 59 skills, 0 .disabled
+// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 60 skills, 0 .disabled
 gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () => {
   const disabled = allRepoFiles.filter((f) => f.endsWith('.disabled'));
   if (disabled.length > 0) throw new Error(`Found .disabled files: ${disabled.join(', ')}`);
@@ -297,10 +297,10 @@ gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () =
       throw new Error(`Invalid sidecar.json in ${sc.dir}`);
     }
   }
-  if (PLUGIN_DIRS.length !== 9 || skillCount !== 59) {
-    throw new Error(`Expected 9 plugins and 59 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
+  if (PLUGIN_DIRS.length !== 9 || skillCount !== 60) {
+    throw new Error(`Expected 9 plugins and 60 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
   }
-  return '9 plugins, 4 sidecars, 59 skills verified (0 .disabled)';
+  return '9 plugins, 4 sidecars, 60 skills verified (0 .disabled)';
 });
 
 // G08: node --check syntax validation on every .js and .mjs file

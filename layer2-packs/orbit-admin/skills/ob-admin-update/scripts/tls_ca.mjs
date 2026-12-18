@@ -413,7 +413,7 @@ export function httpsGetBuffer(
     const safeCallerHeaders =
       requiredAuthHost && currentHost !== requiredAuthHost ? stripSensitiveHeaders(headers) : { ...(headers || {}) };
     const reqHeaders = {
-      'User-Agent': 'Antigravity-Public-Sector-Kit/1.5.3',
+      'User-Agent': 'Antigravity-Public-Sector-Kit/1.5.4',
       Accept: 'application/json, */*',
       ...safeCallerHeaders,
     };
