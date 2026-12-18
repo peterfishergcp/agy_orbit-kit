@@ -407,7 +407,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · Zone 2 Governance';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.3');
+    if (v) v.textContent = 'PF-ORBIT-ADMIN · v' + (state.suiteVersion || '1.5.4');
     if (isHubProgrammaticReady()) {
       hubChecklistOpen = false;
     }
@@ -1571,6 +1571,19 @@
                     'Live Telemetry Setup'
                   ),
               }),
+              el('button', {
+                type: 'button',
+                className: 'btn',
+                'data-cta': 'deploy-browser-dashboard',
+                text: 'Deploy Browser Dashboard \u2192',
+                onClick: () =>
+                  UI.dispatchPrompt(
+                    '/ob-admin-deploy-dashboards Run read-only discovery for project ' +
+                      (activeProject || '<YOUR_PROJECT_ID>') +
+                      ' and print the dry-run Cloud Run + IAP deployment plan and rollback commands from assets/admin-dashboards/README.md (do NOT execute mutations until I confirm).',
+                    'Deploy Browser Dashboard'
+                  ),
+              }),
               !src.traceBigQuery
                 ? el('button', {
                     type: 'button',
@@ -1617,6 +1630,19 @@
                 text: 'Set Up Live Telemetry \u2192',
                 onClick: () =>
                   UI.dispatchPrompt(buildLiveTelemetrySetupPrompt(activeProject, []), 'Live Telemetry Setup'),
+              }),
+              el('button', {
+                type: 'button',
+                className: 'btn',
+                'data-cta': 'deploy-browser-dashboard-empty',
+                text: 'Deploy Browser Dashboard \u2192',
+                onClick: () =>
+                  UI.dispatchPrompt(
+                    '/ob-admin-deploy-dashboards Run read-only discovery for project ' +
+                      (activeProject || '<YOUR_PROJECT_ID>') +
+                      ' and print the dry-run Cloud Run + IAP deployment plan and rollback commands from assets/admin-dashboards/README.md (do NOT execute mutations until I confirm).',
+                    'Deploy Browser Dashboard'
+                  ),
               }),
               activeProject
                 ? el('button', {
@@ -3345,7 +3371,7 @@
         stack.push(
           el('div', { className: 'card drawer-card' }, [
             el('div', { className: 'card-row' }, [
-              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.3') + ')' }),
+              el('h3', { className: 'card-title', text: 'Approved SKILL.md: /' + inspectedSkill.slug + ' (v' + (inspectedSkill.version || '1.5.4') + ')' }),
               el('button', {
                 type: 'button',
                 className: 'btn',
@@ -3444,7 +3470,7 @@
                   el('tr', null, [
                     el('td', { text: (s.title || s.slug) + ' (/' + s.slug + ')' }),
                     el('td', { text: s.department || 'General' }),
-                    el('td', { text: s.version || '1.5.3' }),
+                    el('td', { text: s.version || '1.5.4' }),
                     el('td', { text: String(s.sha256 || '').slice(0, 14) + '...' }),
                     el('td', null, [
                       el('button', {
@@ -3656,7 +3682,7 @@
     const hubMe = hubOverview && hubOverview.connected && hubOverview.me ? hubOverview.me : null;
     const hubVersion = hubMe && typeof hubMe.hubVersion === 'string' ? hubMe.hubVersion : '';
     const hubBackend = hubMe && typeof hubMe.storageBackend === 'string' ? hubMe.storageBackend : '';
-    const localSuiteVer = (state && state.suiteVersion) || '1.5.3';
+    const localSuiteVer = (state && state.suiteVersion) || '1.5.4';
     const hasHubSkew = Boolean(hubMe && (!hubVersion || hubVersion !== localSuiteVer));
 
     const nodes = [
@@ -3670,7 +3696,7 @@
                   className: hasHubSkew ? 'pill pill-gold' : 'pill pill-soft',
                   text:
                     'Hub ' +
-                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.3') +
+                    (hubVersion ? 'v' + hubVersion : 'pre-v1.5.4') +
                     (hubBackend ? ' · ' + hubBackend.toUpperCase() : ''),
                 })
               : null,
@@ -3905,7 +3931,7 @@
         el('p', {
           className: 'muted',
           text:
-            'To query live project dashboards (via workstation gcloud / Windows gcloud.cmd or ADC), grant roles/serviceusage.serviceUsageConsumer (required for x-goog-user-project REST quota billing) alongside roles/viewer (or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer). Locked-down agencies wanting zero-gcloud workstation setup can deploy the read-only Admin Dashboards web app on Cloud Run + IAP.',
+            'To query live project dashboards (via workstation gcloud / Windows gcloud.cmd or ADC), grant roles/serviceusage.serviceUsageConsumer (required for x-goog-user-project REST quota billing) alongside roles/viewer (or granular roles/run.viewer, roles/iam.securityReviewer, roles/bigquery.jobUser, roles/logging.viewer, roles/billing.viewer). Locked-down agencies wanting zero-gcloud workstation setup can run /ob-admin-deploy-dashboards to deploy the bundled read-only Admin Dashboards web app on Cloud Run + IAP.',
         }),
         el('p', {
           className: 'muted',
