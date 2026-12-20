@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & DOM Tests for Orbit Kit v1.5.5 Hardening:
+ * Unit & DOM Tests for Orbit Kit v1.6.0 Hardening:
  *   1. Corporate TLS CA bundle loader & proxy diagnostics (`tls_ca.mjs`):
  *      - Merges tls.rootCertificates + NODE_EXTRA_CA_CERTS + SSL_CERT_FILE +
  *        ~/.gemini/config/.corp-ca.pem + managed corp-ca.pem (including
@@ -252,7 +252,7 @@ describe('Orbit Admin Safe DOM, Diagnostics & Bundled Hygiene Regressions', () =
 
     const mockState = {
       ok: true,
-      suiteVersion: '1.5.5',
+      suiteVersion: '1.6.0',
       activeProjectId: 'agency-sandbox-01',
       localProjects: ['agency-sandbox-01'],
       agency: { config: sanitizeAgencyConfig({ gcp: { defaultProjectId: 'agency-sandbox-01' } }), source: 'user-config', managed: false },

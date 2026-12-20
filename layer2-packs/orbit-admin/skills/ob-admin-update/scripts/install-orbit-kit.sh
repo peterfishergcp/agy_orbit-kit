@@ -24,7 +24,7 @@ DEFAULT_REPO="peterfishergcp/agy_orbit-kit"
 LOCAL_DIR=""
 REPO=""
 BASE_URL=""
-REF="orbit-v1.5.5"
+REF="orbit-v1.6.0"
 PROFILE=""
 PACKS=""
 PACKS_SET=0
@@ -52,11 +52,11 @@ Usage:
     install-orbit-kit.sh
 
   Presets & options:
-    install-orbit-kit.sh [--profile core|gov|higher-ed|all-packs|full]
-                         [--packs gov,higher-ed] [--with-admin] [--reinstall]
+    install-orbit-kit.sh [--profile core|gov|higher-ed|science|all-packs|full]
+                         [--packs gov,higher-ed,science] [--with-admin] [--reinstall]
                          [--config <agency-config.json>]
                          [--local-dir <path-to-repo> | --repo <owner/repo> | --base-url <https-url>]
-                         [--ref orbit-v1.5.5] [--config-dir <dir>]
+                         [--ref orbit-v1.6.0] [--config-dir <dir>]
 USAGE
       exit 0
       ;;
@@ -93,9 +93,10 @@ if [[ -n "$PROFILE" ]]; then
     core) PACKS=""; WITH_ADMIN=0 ;;
     gov) PACKS="gov" ;;
     higher-ed) PACKS="higher-ed" ;;
-    all-packs) PACKS="gov,higher-ed" ;;
-    full) PACKS="gov,higher-ed"; WITH_ADMIN=1 ;;
-    *) echo "ERROR: Unknown --profile '$PROFILE' (supported: core, gov, higher-ed, all-packs, full)" >&2; exit 2 ;;
+    science|deepmind-science) PACKS="science" ;;
+    all-packs) PACKS="gov,higher-ed,science" ;;
+    full) PACKS="gov,higher-ed,science"; WITH_ADMIN=1 ;;
+    *) echo "ERROR: Unknown --profile '$PROFILE' (supported: core, gov, higher-ed, science, all-packs, full)" >&2; exit 2 ;;
   esac
 elif [[ "$PACKS_SET" -eq 0 ]]; then
   PACKS="gov"
@@ -114,8 +115,9 @@ if [[ -n "$PACKS" ]]; then
     case "$p" in
       gov) BUNDLES+=("orbit-pack-gov.zip") ;;
       higher-ed) BUNDLES+=("orbit-pack-higher-ed.zip") ;;
+      science|deepmind-science) BUNDLES+=("orbit-pack-deepmind-science.zip") ;;
       "") ;;
-      *) echo "ERROR: Unknown vertical pack '$p' (supported: gov, higher-ed)" >&2; exit 2 ;;
+      *) echo "ERROR: Unknown vertical pack '$p' (supported: gov, higher-ed, science)" >&2; exit 2 ;;
     esac
   done
 fi
@@ -174,7 +176,7 @@ zip_path, sha_path, plugins_dir = sys.argv[1], sys.argv[2], os.path.realpath(sys
 ALLOWED_TOP = {
     "orbit-hub", "orbit-onboarding", "orbit-design", "orbit-cloud",
     "orbit-security", "orbit-automations", "orbit-pack-gov",
-    "orbit-pack-higher-ed", "orbit-admin",
+    "orbit-pack-higher-ed", "orbit-pack-deepmind-science", "orbit-admin",
 }
 with open(sha_path, "r", encoding="utf-8") as fh:
     expected = fh.read().strip().split()[0].lower()
@@ -247,7 +249,7 @@ plugins_dir, manifest_path = os.path.realpath(sys.argv[1]), sys.argv[2]
 ALLOWED = [
     "orbit-hub", "orbit-onboarding", "orbit-design", "orbit-cloud",
     "orbit-security", "orbit-automations", "orbit-pack-gov",
-    "orbit-pack-higher-ed", "orbit-admin",
+    "orbit-pack-higher-ed", "orbit-pack-deepmind-science", "orbit-admin",
 ]
 disabled = []
 for name in ALLOWED:

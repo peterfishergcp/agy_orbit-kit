@@ -36,6 +36,7 @@
     { id: 'orbit-automations', label: 'Scheduled Automations', badge: 'Core', accent: 'green', short: 'Automations' },
     { id: 'orbit-pack-gov', label: 'Government Services Pack', badge: 'Layer 2', accent: 'amber', short: 'Gov Services' },
     { id: 'orbit-pack-higher-ed', label: 'Higher Education Pack', badge: 'Layer 2', accent: 'amber', short: 'Higher Ed' },
+    { id: 'orbit-pack-deepmind-science', label: 'Deep Mind Science', badge: 'Layer 2', accent: 'blue', short: 'Deep Mind Science' },
     { id: 'orbit-agency-skills', label: 'Agency Approved Catalog', badge: 'Agency', accent: 'blue', short: 'Agency' },
     { id: 'orbit-admin', label: 'IT Admin Center Playbooks', badge: 'Admin', accent: 'amber', short: 'Admin' },
     { id: 'personal', label: 'My Personal Skills', badge: 'Personal', accent: 'green', short: 'Personal' },
@@ -72,7 +73,7 @@
     if (s) s.textContent = brandInfo.displayName + ' · ' + enabledCount + ' of ' + (state.skills || []).length + ' enabled';
     if (m && !m.getAttribute('data-svg-icon')) m.textContent = brandInfo.shortPrefix.slice(0, 3).toUpperCase();
     if (h) h.textContent = brandInfo.shortPrefix + ' Hub';
-    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.5.5');
+    if (v) v.textContent = 'PF-ORBIT-KIT · v' + (state.suiteVersion || '1.6.0');
     render();
     return false;
   }
@@ -155,10 +156,12 @@
     const all = state.skills || [];
     const enabledTotal = all.filter((x) => x.enabled).length;
     const q = query.trim().toLowerCase();
+    const groupLabelById = new Map(GROUP_ORDER.map((g) => [g.id, g.label.toLowerCase()]));
     const filtered = all.filter((sk) => {
       if (layerFilter !== 'all' && sk.layer !== layerFilter) return false;
       if (!q) return true;
-      return sk.slug.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q) || sk.plugin.toLowerCase().includes(q);
+      const grpLbl = groupLabelById.get(sk.plugin) || '';
+      return sk.slug.toLowerCase().includes(q) || sk.description.toLowerCase().includes(q) || sk.plugin.toLowerCase().includes(q) || grpLbl.includes(q);
     });
 
     const countFor = (layerId) => (layerId === 'all' ? all.length : all.filter((x) => x.layer === layerId).length);
@@ -255,7 +258,7 @@
             render();
           },
         }),
-        el('span', { className: 'ob-count-pill ob-hero-count', text: 'v' + (state.suiteVersion || '1.5.5') }),
+        el('span', { className: 'ob-count-pill ob-hero-count', text: 'v' + (state.suiteVersion || '1.6.0') }),
       ]),
     ]);
 

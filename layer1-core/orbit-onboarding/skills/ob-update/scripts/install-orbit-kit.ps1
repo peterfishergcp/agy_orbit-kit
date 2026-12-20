@@ -3,7 +3,7 @@
   Zero-%TEMP% SHA-256-verified 1-command Windows installer for Orbit Kit for Antigravity (orbit-*).
 .DESCRIPTION
   Zero-flag default auto-detects local dist/ bundles when run from a checkout/unzip, or downloads
-  pinned release tag orbit-v1.5.5 from GitHub (or -BaseUrl for an internal agency HTTPS mirror).
+  pinned release tag orbit-v1.6.0 from GitHub (or -BaseUrl for an internal agency HTTPS mirror).
   Installs Layer 1 Core + Gov Pack by default; pass -WithAdmin or -Profile full for IT Admin workstations.
   Validates SHA-256 checksums, blocks Zip-Slip and Zip-Bomb entries, and preserves personal skills and toggles.
 #>
@@ -12,8 +12,8 @@ param(
   [string]$LocalDir = "",
   [string]$Repo = "",
   [string]$BaseUrl = "",
-  [string]$Ref = "orbit-v1.5.5",
-  [ValidateSet("", "core", "gov", "higher-ed", "all-packs", "full")]
+  [string]$Ref = "orbit-v1.6.0",
+  [ValidateSet("", "core", "gov", "higher-ed", "science", "deepmind-science", "all-packs", "full")]
   [string]$Profile = "",
   [string[]]$Packs = $null,
   [switch]$WithAdmin,
@@ -53,15 +53,17 @@ if (-not [string]::IsNullOrWhiteSpace($Profile)) {
   switch ($Profile) {
     "core"      { $Packs = @(); $WithAdmin = $false }
     "gov"       { $Packs = @("gov") }
-    "higher-ed" { $Packs = @("higher-ed") }
-    "all-packs" { $Packs = @("gov", "higher-ed") }
-    "full"      { $Packs = @("gov", "higher-ed"); $WithAdmin = $true }
+    "higher-ed"        { $Packs = @("higher-ed") }
+    "science"          { $Packs = @("science") }
+    "deepmind-science" { $Packs = @("science") }
+    "all-packs"        { $Packs = @("gov", "higher-ed", "science") }
+    "full"             { $Packs = @("gov", "higher-ed", "science"); $WithAdmin = $true }
   }
 } elseif ($null -eq $Packs) {
   $Packs = @("gov")
 }
 
-$AllowedTop = @("orbit-hub","orbit-onboarding","orbit-design","orbit-cloud","orbit-security","orbit-automations","orbit-pack-gov","orbit-pack-higher-ed","orbit-admin")
+$AllowedTop = @("orbit-hub","orbit-onboarding","orbit-design","orbit-cloud","orbit-security","orbit-automations","orbit-pack-gov","orbit-pack-higher-ed","orbit-pack-deepmind-science","orbit-admin")
 $PluginsDir = Join-Path $ConfigDir "plugins"
 $StageDir = Join-Path $ConfigDir (".orbit-kit-stage-" + $PID)
 New-Item -ItemType Directory -Path $PluginsDir -Force | Out-Null
@@ -73,8 +75,10 @@ foreach ($p in $Packs) {
   switch ($p.ToLowerInvariant()) {
     "gov" { $Bundles.Add("orbit-pack-gov.zip") }
     "higher-ed" { $Bundles.Add("orbit-pack-higher-ed.zip") }
+    "science" { $Bundles.Add("orbit-pack-deepmind-science.zip") }
+    "deepmind-science" { $Bundles.Add("orbit-pack-deepmind-science.zip") }
     "" { }
-    default { throw "Unknown vertical pack '$p' (supported: gov, higher-ed)." }
+    default { throw "Unknown vertical pack '$p' (supported: gov, higher-ed, science)." }
   }
 }
 if ($WithAdmin) { $Bundles.Add("orbit-admin.zip") }
