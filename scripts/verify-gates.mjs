@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.5.5';
-const EXPECTED_TAG = 'orbit-v1.5.5';
+const EXPECTED_VERSION = '1.6.0';
+const EXPECTED_TAG = 'orbit-v1.6.0';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -28,6 +28,7 @@ const PLUGIN_DIRS = [
   'layer1-core/orbit-automations',
   'layer2-packs/orbit-pack-gov',
   'layer2-packs/orbit-pack-higher-ed',
+  'layer2-packs/orbit-pack-deepmind-science',
   'layer2-packs/orbit-admin',
 ];
 const SIDECARS = [
@@ -297,10 +298,10 @@ gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () =
       throw new Error(`Invalid sidecar.json in ${sc.dir}`);
     }
   }
-  if (PLUGIN_DIRS.length !== 9 || skillCount !== 60) {
-    throw new Error(`Expected 9 plugins and 60 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
+  if (PLUGIN_DIRS.length !== 10 || skillCount !== 100) {
+    throw new Error(`Expected 10 plugins and 100 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
   }
-  return '9 plugins, 4 sidecars, 60 skills verified (0 .disabled)';
+  return '10 plugins, 4 sidecars, 100 skills verified (0 .disabled)';
 });
 
 // G08: node --check syntax validation on every .js and .mjs file
@@ -446,10 +447,11 @@ await gate('G09', 'VM FakeNode DOM render & sidebar click-contract across 4 side
       openCount: 0,
       initiatives: [],
       contacts: [],
-      skillCount: 58,
+      skillCount: 100,
       skills: [
         { slug: 'ob-sheets-pro', command: '/ob-sheets-pro', description: 'Audit spreadsheets', plugin: 'orbit-design', layer: 'layer1', enabled: true, isNew: true },
         { slug: 'ob-port-prototype', command: '/ob-port-prototype', description: 'Port prototypes', plugin: 'orbit-cloud', layer: 'layer1', enabled: true, isNew: true },
+        { slug: 'ob-alphafold-database-fetch-and-analyze', command: '/ob-alphafold-database-fetch-and-analyze', description: 'Fetch and analyze AlphaFold structures', plugin: 'orbit-pack-deepmind-science', layer: 'layer2', enabled: true, isNew: false },
       ],
       playbooks: [
         { slug: 'ob-admin-iam-drift-audit', command: '/ob-admin-iam-drift-audit', description: 'Audit IAM drift', plugin: 'orbit-admin', layer: 'admin', enabled: true },
@@ -816,7 +818,7 @@ await gate('G10', 'Tier B Agency Hub security invariants', () => {
 await gate('G11', 'catalog-manifest.json & dist/*.zip SHA-256 integrity', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'catalog-manifest.json'), 'utf-8'));
   if (manifest.releaseTag !== EXPECTED_TAG) throw new Error(`Expected releaseTag ${EXPECTED_TAG}`);
-  if (manifest.bundles.length !== 4) throw new Error('Expected 4 modular bundles in dist/');
+  if (manifest.bundles.length !== 5) throw new Error('Expected 5 modular bundles in dist/');
   const sumsPath = path.join(REPO_ROOT, 'dist', 'SHA256SUMS.txt');
   if (!fs.existsSync(sumsPath)) throw new Error('Missing dist/SHA256SUMS.txt');
   const sumsLines = fs.readFileSync(sumsPath, 'utf-8').trim().split(/\r?\n/).filter(Boolean);
@@ -844,7 +846,7 @@ await gate('G11', 'catalog-manifest.json & dist/*.zip SHA-256 integrity', () => 
       if (copyHash !== canonical) throw new Error(`Out-of-sync shared file ${f} in ${sc.dir}; run build-release.mjs`);
     }
   }
-  return `4 bundles & ${manifest.pluginCount} plugin manifests digest-verified`;
+  return `5 bundles & ${manifest.pluginCount} plugin manifests digest-verified`;
 });
 
 // G12: Git tag-bump guard

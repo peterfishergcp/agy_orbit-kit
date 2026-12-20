@@ -1,10 +1,10 @@
-# Orbit Kit for Antigravity (`orbit-v1.5.5`)
+# Orbit Kit for Antigravity (`orbit-v1.6.0`)
 
 > **Disclaimer:** Not an officially supported Google product. This is NOT an official Google product or officially supported Google software. This repository contains demo and reference code provided as-is, without warranty or support, and is not intended for production use. Review, test, and adapt it to your own security, compliance, and operational requirements before using any part of it. Provided under the [Apache License 2.0](LICENSE).
 
 **Creator & Maintainer:** Peter Fisher ([github.com/peterfishergcp](https://github.com/peterfishergcp)) · **License:** [Apache-2.0](LICENSE) · **Security:** [SECURITY.md](SECURITY.md) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Watermark:** `PF-ORBIT-KIT`
 
-**Orbit Kit** turns **Antigravity Desktop** into a branded, mission-ready, IT-governed AI workbench for public sector agencies and higher-education institutions in under 60 seconds - bundling **9 isolated plugins (`orbit-*`), 60 ready-to-run skills (`ob-*`), 4 zero-server sidecar panels, zero-code MDM branding & Antigravity GA MDM (`admin_settings.json`) builder, a bundled browser-only Cloud Run + IAP Admin Dashboards app (`/ob-admin-deploy-dashboards`), and an optional Zone 2 Cloud Run + IAP Agency Skill Hub**.
+**Orbit Kit** turns **Antigravity Desktop** into a branded, mission-ready, IT-governed AI workbench for public sector agencies, higher-education institutions, and scientific research teams in under 60 seconds - bundling **10 isolated plugins (`orbit-*`), 100 ready-to-run skills (`ob-*`, including 40 Google DeepMind Science Skills under `Deep Mind Science`), 4 zero-server sidecar panels, zero-code MDM branding & Antigravity GA MDM (`admin_settings.json`) builder, a bundled browser-only Cloud Run + IAP Admin Dashboards app (`/ob-admin-deploy-dashboards`), and an optional Zone 2 Cloud Run + IAP Agency Skill Hub**.
 
 ![Orbit Kit Three-Tier Reference Architecture](docs/screenshots/orbit-architecture-overview.png)
 
@@ -24,6 +24,11 @@ Install Orbit Kit for Antigravity (Government Pack) from GitHub repo peterfisher
 Install Orbit Kit for Antigravity (Higher-Ed Pack with the State University starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
+**Deep Mind Science & Research Labs** *(Core + Deep Mind Science Pack · 75 skills)*:
+```text
+Install Orbit Kit for Antigravity (Deep Mind Science Pack) from GitHub repo peterfishergcp/agy_orbit-kit
+```
+
 **State Agency Branded Demo** *(Core + Government Pack + State DOT starter branding · 46 skills)*:
 ```text
 Install Orbit Kit for Antigravity (Government Pack with the State DOT starter config) from GitHub repo peterfishergcp/agy_orbit-kit
@@ -34,12 +39,12 @@ Install Orbit Kit for Antigravity (Government Pack with the State DOT starter co
 Install Orbit Kit for Antigravity (Government Pack with the Municipal City starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**IT Administrators & Full Evaluation** *(Gov + Higher-Ed + Privileged Orbit Admin · 60 skills)*:
+**IT Administrators & Full Evaluation** *(Gov + Higher-Ed + Deep Mind Science + Privileged Orbit Admin · 100 skills)*:
 ```text
-Install Orbit Kit for Antigravity (Full Profile with Gov, Higher-Ed, and Orbit Admin) from GitHub repo peterfishergcp/agy_orbit-kit
+Install Orbit Kit for Antigravity (Full Profile with Gov, Higher-Ed, Deep Mind Science, and Orbit Admin) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**IT Administrators & Branded Full Evaluation** *(Gov + Higher-Ed + Privileged Orbit Admin + State DOT starter branding · 60 skills)*:
+**IT Administrators & Branded Full Evaluation** *(Gov + Higher-Ed + Deep Mind Science + Privileged Orbit Admin + State DOT starter branding · 100 skills)*:
 ```text
 Install Orbit Kit for Antigravity (Full Profile with the State DOT starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
@@ -65,18 +70,19 @@ After installing, reinstalling, or uninstalling, **Reload Window or restart Anti
 <details>
 <summary>For Antigravity agents &amp; IT MDM teams (pinned release execution &amp; SHA-256 verification)</summary>
 
-- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.5.5` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles and automatically restarting running `orbit-*` sidecars including `Orbit Admin`).
+- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.6.0` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles and automatically restarting running `orbit-*` sidecars including `Orbit Admin`).
 - **Upgrading from installs older than `orbit-v1.3.1`:** Installs older than `1.3.1` must reinstall once because their bundled updater cannot sign in to private repositories. From `orbit-v1.3.1` onward, `/ob-update` and `/ob-admin-update` authenticate automatically via `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token` (sent strictly to `https://raw.githubusercontent.com`).
 - **Profile, reinstall &amp; starter-config mapping:**
   - Government Pack -> `--profile gov` (`-Profile gov`)
   - Higher-Ed Pack -> `--profile higher-ed` (`-Profile higher-ed`)
-  - Full Profile (Gov + Higher-Ed + Orbit Admin) -> `--profile full` (`-Profile full`)
+  - Deep Mind Science Pack -> `--profile science` (`-Profile science`)
+  - Full Profile (Gov + Higher-Ed + Deep Mind Science + Orbit Admin) -> `--profile full` (`-Profile full`)
   - Reinstall &amp; restart sidecars (including `Orbit Admin`) -> append `--reinstall` (`-Reinstall`)
-  - Starter Layer 3 configs in `layer3-configs/examples/` at tag `orbit-v1.5.5`: `state-dot.agency-config.json`, `state-university.agency-config.json`, `municipal-city.agency-config.json` (download to `$S/<file>` and pass `--config "$S/<file>"` or `-ConfigPath "$s\<file>"`).
-- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.5.5` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.5.5 <profile/reinstall/config flags>`, and remove `$S`.
-- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.5.5` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.5.5 <profile/reinstall/config flags>`, and remove `$s`.
-- **Uninstall:** Download and run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows) from tag `orbit-v1.5.5` (supports `--admin-only` / `-AdminOnly` to remove only `orbit-admin`).
-- **Private repository download:** Fetch both the installer script and any starter config via `gh api "repos/peterfishergcp/agy_orbit-kit/contents/<path>?ref=orbit-v1.5.5" --jq '.content | @base64d'` (for example `scripts/install-orbit-kit.sh` and `layer3-configs/examples/state-dot.agency-config.json`), then run with `--repo peterfishergcp/agy_orbit-kit --ref orbit-v1.5.5 <profile/reinstall/config flags>`; the installer authenticates bundle downloads automatically via `gh auth token` / `GITHUB_TOKEN`.
+  - Starter Layer 3 configs in `layer3-configs/examples/` at tag `orbit-v1.6.0`: `state-dot.agency-config.json`, `state-university.agency-config.json`, `municipal-city.agency-config.json` (download to `$S/<file>` and pass `--config "$S/<file>"` or `-ConfigPath "$s\<file>"`).
+- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.6.0` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.6.0 <profile/reinstall/config flags>`, and remove `$S`.
+- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.6.0` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.6.0 <profile/reinstall/config flags>`, and remove `$s`.
+- **Uninstall:** Download and run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows) from tag `orbit-v1.6.0` (supports `--admin-only` / `-AdminOnly` to remove only `orbit-admin`).
+- **Private repository download:** Fetch both the installer script and any starter config via `gh api "repos/peterfishergcp/agy_orbit-kit/contents/<path>?ref=orbit-v1.6.0" --jq '.content | @base64d'` (for example `scripts/install-orbit-kit.sh` and `layer3-configs/examples/state-dot.agency-config.json`), then run with `--repo peterfishergcp/agy_orbit-kit --ref orbit-v1.6.0 <profile/reinstall/config flags>`; the installer authenticates bundle downloads automatically via `gh auth token` / `GITHUB_TOKEN`.
 - **Enterprise MDM deployment:** See `mdm-templates/` for Microsoft Intune, Windows GPO, and macOS Jamf Pro policies, plus `--base-url` for internal HTTPS mirrors.
 
 </details>
@@ -87,7 +93,7 @@ After installing, reinstalling, or uninstalling, **Reload Window or restart Anti
 
 Most public sector AI pilots stall between raw desktop chat tools and enterprise IT guardrails: staff spend weeks learning prompt engineering from scratch, prototypes stall on local laptops, and IT teams lack a safe way to enforce brand policy, review shared skills, or monitor usage. Orbit Kit closes that gap out of the box:
 
-- **Immediate Day-1 Mission Value (60 Public-Sector & Higher-Ed Skills):** Staff get one-click playbooks for high-value daily work - meeting recording & Gemini Notes breakdown (`/ob-break-down-meeting`), FOIA & public-records search/redaction (`/ob-foia-expert`, `/ob-public-records-redaction`), clean-room Vertex AI token & cost simulation (`/ob-token-simulator`), deterministic 4-tab audited budget workbooks (`/ob-sheets-pro`), serverless interactive executive dashboards & 16:9 slide decks (`/ob-dashboard`, `/ob-slides`, `/ob-doc-design`), Replit/Lovable/Bolt prototype rescue into IAP-protected Cloud Run (`/ob-port-prototype`), procurement/contract reviews (`/ob-legal-procurement`), and higher-ed NSF/NIH grant & WCAG 2.1 AA syllabus checks (`/ob-grant-proposal-check`, `/ob-syllabus-accessibility`).
+- **Immediate Day-1 Mission Value (100 Public-Sector, Higher-Ed & Deep Mind Science Skills):** Staff get one-click playbooks for high-value daily work - meeting recording & Gemini Notes breakdown (`/ob-break-down-meeting`), FOIA & public-records search/redaction (`/ob-foia-expert`, `/ob-public-records-redaction`), clean-room Vertex AI token & cost simulation (`/ob-token-simulator`), deterministic 4-tab audited budget workbooks (`/ob-sheets-pro`), serverless interactive executive dashboards & 16:9 slide decks (`/ob-dashboard`, `/ob-slides`, `/ob-doc-design`), Replit/Lovable/Bolt prototype rescue into IAP-protected Cloud Run (`/ob-port-prototype`), procurement/contract reviews (`/ob-legal-procurement`), higher-ed NSF/NIH grant & WCAG 2.1 AA syllabus checks (`/ob-grant-proposal-check`, `/ob-syllabus-accessibility`), and 40 hardened Google DeepMind Science Skills under **Deep Mind Science** (AlphaFold, AlphaGenome, PubMed, ClinicalTrials, openFDA, ChEMBL, UniProt, Ensembl, ClinVar, and more).
 - **Built for Locked-Down Corporate & State Laptops:** Zero `/tmp` or `%TEMP%` writes, zero git or local web servers required for deliverables, fail-closed SHA-256 verification over HTTPS 443, and full offline fallback when enterprise connectors are not yet enabled.
 - **Zero-Fork Multi-Agency Branding (`Layer 3`):** One shared codebase serves every state department, municipality, or university campus. IT teams push a single declarative `agency-config.json` via Intune, GPO, or Jamf to set agency name, validated `#RRGGBB` colors, allowed GCP project IDs, compliance regimes, and pinned release tags without maintaining custom forks.
 - **Built-In Enablement That Scales Adoption:** A guided 10-step **Quick Adoption Checklist**, an isolated local Markdown memory workspace (action items, initiatives, stakeholder check-ins), and a display-only **M-W-F Skill Drop** banner help non-technical staff build repeatable habits in minutes.
@@ -102,8 +108,8 @@ Staff open one calm workspace combining natural-language prompts (`Ask Clawy` + 
 
 ![Orbit Hub Daily Launchpad](docs/screenshots/orbit-hub.png)
 
-### 2. Orbit Skills - 60 Curated Skills Organized by Layer
-Browse, search, enable, or disable all 60 built-in skills across Layer 1 Core (35, including `/ob-break-down-meeting`), Layer 2 Domain Packs (13: 11 Gov Pack + 2 Higher-Ed), IT Admin (12, including `/ob-admin-deploy-dashboards`, `/ob-admin-mdm-policy`, and `/ob-admin-user-spend-caps`), plus IT-approved agency skills and personal skills - alongside a direct link to the official `google-cloud-developer` Marketplace plugin.
+### 2. Orbit Skills - 100 Curated Skills Organized by Layer
+Browse, search, enable, or disable all 100 built-in skills across Layer 1 Core (35, including `/ob-break-down-meeting`), Layer 2 Domain Packs (53: 11 Gov Pack + 2 Higher-Ed + 40 **Deep Mind Science**), IT Admin (12, including `/ob-admin-deploy-dashboards`, `/ob-admin-mdm-policy`, and `/ob-admin-user-spend-caps`), plus IT-approved agency skills and personal skills - alongside a direct link to the official `google-cloud-developer` Marketplace plugin.
 
 ![Orbit Skills Catalog](docs/screenshots/orbit-skills.png)
 
@@ -127,7 +133,7 @@ Antigravity Desktop (v2.39+) connects over Identity-Aware Proxy (IAP) and OS Log
 
 ![Wave 4 Governed Cloud Sandbox Architecture](docs/screenshots/orbit-wave4-cloud-sandbox.png)
 
-*Validated live on macOS Antigravity Desktop (`SSH: orbit-cloud-sandbox`) running Orbit Kit `orbit-v1.5.5` and StateDOT branding inside an isolated private-IP GCP VPC with zero agency files written to the laptop:*
+*Validated live on macOS Antigravity Desktop (`SSH: orbit-cloud-sandbox`) running Orbit Kit `orbit-v1.6.0` and StateDOT branding inside an isolated private-IP GCP VPC with zero agency files written to the laptop:*
 
 ![Live Antigravity Desktop connected to Wave 4 Cloud Sandbox](docs/screenshots/orbit-wave4-live-sandbox.jpg)
 
@@ -145,7 +151,8 @@ IT Admins monitor every Wave 4 Cloud Sandbox across a project in one keyless GCP
 | `orbit-layer1-core.zip` | Layer 1 Core (required) | `orbit-hub`, `orbit-onboarding`, `orbit-design`, `orbit-cloud`, `orbit-security`, `orbit-automations` | 35 | `Orbit Hub`, `Orbit Skills`, `Orbit Preview` |
 | `orbit-pack-gov.zip` | Layer 2 Pack (default opt-in) | `orbit-pack-gov` | 11 | - |
 | `orbit-pack-higher-ed.zip` | Layer 2 Pack (optional) | `orbit-pack-higher-ed` | 2 | - |
-| `orbit-admin.zip` | Layer 2 IT Admin (privileged, opt-in) | `orbit-admin` | 11 | `Orbit Admin` |
+| `orbit-pack-deepmind-science.zip` | Layer 2 Pack (optional) | `orbit-pack-deepmind-science` | 40 | - |
+| `orbit-admin.zip` | Layer 2 IT Admin (privileged, opt-in) | `orbit-admin` | 12 | `Orbit Admin` |
 
 ### Four Independent Sync Planes
 Orbit Kit separates lifecycle operations so IT teams can update each plane independently using a Two-Ring MDM Pilot-to-Fleet model:
@@ -163,4 +170,5 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for precedence rules, sidecar c
 - Antigravity Slash Commands (`/grill-me`, `/plan`, `/learn`): https://antigravity.google/docs/slash-commands/
 - Google Cloud CLI (`gcloud`) Install Guide: https://cloud.google.com/sdk/docs/install
 - Google Cloud Developer Skills Plugin: https://github.com/google/skills/tree/main/plugins/cloud/google-cloud-developer
+- Google DeepMind Science Skills (Upstream Source for Deep Mind Science Pack): https://github.com/google-deepmind/science-skills
 - Gemini Cookbook: https://github.com/google-gemini/cookbook

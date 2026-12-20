@@ -1,0 +1,26 @@
+{
+  "name": "orbit-pack-deepmind-science",
+  "displayName": "Orbit Pack - Deep Mind Science",
+  "version": "1.6.0",
+  "description": "Optional Layer 2 vertical pack bundling 40 curated Google DeepMind Science Skills for genomics, structural biology, drug discovery, clinical/regulatory databases, scientific literature search, and ancient epigraphy - hardened for Orbit Kit.",
+  "license": "Apache-2.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/ob-alphafold-database-fetch-and-analyze Fetch and analyze the AlphaFold predicted structure for a UniProt protein",
+    "/ob-pubmed-database Search recent peer-reviewed biomedical literature on PubMed",
+    "/ob-clinical-trials-database Query ClinicalTrials.gov for active phase 2/3 trials",
+    "/ob-openfda-database Look up FDA drug labels, recalls, and adverse events"
+  ],
+  "author": {
+    "name": "Peter Fisher",
+    "url": "https://github.com/peterfishergcp"
+  },
+  "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
+  "provenance": {
+    "creator": "Peter Fisher",
+    "watermarkId": "PF-ORBIT-KIT",
+    "upstreamSource": "https://github.com/google-deepmind/science-skills",
+    "upstreamVersion": "1.4.0"
+  }
+}

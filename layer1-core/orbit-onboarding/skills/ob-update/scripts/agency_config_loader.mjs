@@ -30,7 +30,7 @@ export const REGION_RE = /^[a-z]+-[a-z]+[0-9]+$/;
 export const RELEASE_TAG_RE = /^orbit-v\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/;
 export const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const TIMEZONE_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/;
-export const ALLOWED_VERTICAL_PACKS = new Set(['orbit-pack-gov', 'orbit-pack-higher-ed']);
+export const ALLOWED_VERTICAL_PACKS = new Set(['orbit-pack-gov', 'orbit-pack-higher-ed', 'orbit-pack-deepmind-science']);
 export const ALLOWED_FRAMEWORKS = new Set([
   'FedRAMP-Moderate',
   'FedRAMP-High',
@@ -71,7 +71,7 @@ export const DEFAULT_AGENCY_CONFIG = Object.freeze({
     complianceFrameworks: Object.freeze(['FedRAMP-Moderate']),
   }),
   packs: Object.freeze({
-    releaseTag: 'orbit-v1.5.5',
+    releaseTag: 'orbit-v1.6.0',
     upstreamRepo: 'peterfishergcp/agy_orbit-kit',
     releaseBaseUrl: '',
     verticalPacks: Object.freeze(['orbit-pack-gov']),

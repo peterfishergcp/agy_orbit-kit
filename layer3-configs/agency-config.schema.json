@@ -71,7 +71,7 @@
         "verticalPacks": {
           "type": "array",
           "maxItems": 10,
-          "items": { "type": "string", "enum": ["orbit-pack-gov", "orbit-pack-higher-ed"] }
+          "items": { "type": "string", "enum": ["orbit-pack-gov", "orbit-pack-higher-ed", "orbit-pack-deepmind-science"] }
         },
         "adminEnabled": { "type": "boolean" },
         "recommendedCompanionPlugins": {

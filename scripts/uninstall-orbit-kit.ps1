@@ -36,6 +36,7 @@ $Allowed = if ($AdminOnly) {
     "orbit-automations",
     "orbit-pack-gov",
     "orbit-pack-higher-ed",
+    "orbit-pack-deepmind-science",
     "orbit-admin",
     "orbit-agency-skills"
   )

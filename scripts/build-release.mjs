@@ -17,7 +17,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const SHARED_DIR = path.join(REPO_ROOT, 'layer1-core', 'shared');
 const BULLETIN_FILE = path.join(REPO_ROOT, 'bulletins', 'mwf-bulletin.json');
 const DIST_DIR = path.join(REPO_ROOT, 'dist');
-const VERSION = '1.5.5';
+const VERSION = '1.6.0';
 const RELEASE_TAG = `orbit-v${VERSION}`;
 
 const SIDECAR_DIRS = [
@@ -55,6 +55,13 @@ const BUNDLES = [
     tier: 'layer2',
     required: false,
     plugins: ['layer2-packs/orbit-pack-higher-ed'],
+  },
+  {
+    id: 'orbit-pack-deepmind-science',
+    zipName: 'orbit-pack-deepmind-science.zip',
+    tier: 'layer2',
+    required: false,
+    plugins: ['layer2-packs/orbit-pack-deepmind-science'],
   },
   {
     id: 'orbit-admin',

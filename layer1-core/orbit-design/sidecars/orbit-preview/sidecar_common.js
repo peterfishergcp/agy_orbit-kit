@@ -71,6 +71,12 @@
     'ob-admin-deploy-skill-hub': '/ob-admin-deploy-skill-hub Walk through the dry-run Zone 2 Cloud Run + IAP deployment checklist for the Tier B Agency Skill Hub.',
     'ob-admin-user-spend-caps': '/ob-admin-user-spend-caps Run read-only discovery first and prepare a dry-run server-side per-user Antigravity spend cap plan starting in monitor mode.',
     'ob-admin-mdm-policy': '/ob-admin-mdm-policy Check read-only whether an OS admin_settings.json exists, then prepare a validated Antigravity GA MDM pre-login policy and rollback plan.',
+    'ob-alphafold-database-fetch-and-analyze': '/ob-alphafold-database-fetch-and-analyze Fetch and analyze the AlphaFold predicted structure and confidence (pLDDT/PAE) for a UniProt protein.',
+    'ob-alphagenome-single-variant-analysis': '/ob-alphagenome-single-variant-analysis Predict and visualize the regulatory genomic impact of a variant using AlphaGenome.',
+    'ob-pubmed-database': '/ob-pubmed-database Search recent peer-reviewed biomedical literature on PubMed and summarize key citations.',
+    'ob-clinical-trials-database': '/ob-clinical-trials-database Query ClinicalTrials.gov for active clinical trials by condition, intervention, or sponsor.',
+    'ob-openfda-database': '/ob-openfda-database Look up FDA drug labels, recalls, or adverse event reports from openFDA.',
+    'ob-predictingthepast': '/ob-predictingthepast Restore, date, and attribute an ancient Latin or Greek inscription using Aeneas / Ithaca.',
   });
 
   const DISMISS_KEY = 'orbit-dismissed-bulletins';
@@ -244,7 +250,7 @@
       const h = u.hostname.toLowerCase();
       const ok =
         ALLOWED_DOC_HOSTS.has(h) ||
-        (h === 'github.com' && (u.pathname.startsWith('/google/') || u.pathname.startsWith('/google-gemini/')));
+        (h === 'github.com' && (u.pathname.startsWith('/google/') || u.pathname.startsWith('/google-gemini/') || u.pathname.startsWith('/google-deepmind/')));
       return u.protocol === 'https:' && !u.username && !u.password && ok ? u.toString() : '';
     } catch {
       return '';
@@ -506,6 +512,7 @@
     personal: { accent: 'green', label: 'Personal' },
     'orbit-pack-gov': { accent: 'amber', label: 'Gov Services' },
     'orbit-pack-higher-ed': { accent: 'amber', label: 'Higher Ed' },
+    'orbit-pack-deepmind-science': { accent: 'blue', label: 'Deep Mind Science' },
     'orbit-admin': { accent: 'amber', label: 'Admin' },
   };
 
@@ -548,15 +555,15 @@
     if (s.includes('dashboard') || s.includes('adoption') || s.includes('token') || s.includes('metric')) return 'dashboard';
     if (s.includes('slide') || s.includes('deck')) return 'slides';
     if (s.includes('sheet') || s.includes('expense') || s.includes('budget')) return 'sheet';
-    if (s.includes('bigquery') || s.includes('sql') || s.includes('datastore') || s.includes('mcp')) return 'database';
-    if (s.includes('port-prototype') || s.includes('frontend') || s.includes('browser') || s.includes('web')) return 'browser';
-    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap') || s.includes('mdm')) return 'shield';
-    if (s.includes('memory') || s.includes('swarm') || s.includes('research') || s.includes('meeting') || s.includes('followup') || s.includes('contacts')) return 'graph';
+    if (s.includes('bigquery') || s.includes('sql') || s.includes('datastore') || s.includes('mcp') || s.includes('database') || s.includes('ensembl') || s.includes('clinvar') || s.includes('dbsnp') || s.includes('gnomad') || s.includes('gtex') || s.includes('chembl') || s.includes('pubchem') || s.includes('openfda') || s.includes('opentargets') || s.includes('uniprot') || s.includes('ncbi') || s.includes('pdb') || s.includes('encode') || s.includes('jaspar') || s.includes('ucsc') || s.includes('unibind') || s.includes('quickgo') || s.includes('interpro') || s.includes('embl-ebi')) return 'database';
+    if (s.includes('port-prototype') || s.includes('frontend') || s.includes('browser') || s.includes('web') || s.includes('website-links')) return 'browser';
+    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap') || s.includes('mdm') || s.includes('credentials')) return 'shield';
+    if (s.includes('memory') || s.includes('swarm') || s.includes('research') || s.includes('meeting') || s.includes('followup') || s.includes('contacts') || s.includes('alphafold') || s.includes('alphagenome') || s.includes('foldseek') || s.includes('protein') || s.includes('pymol') || s.includes('reactome') || s.includes('string')) return 'graph';
     if (s.includes('automat') || s.includes('refresh') || s.includes('modernize') || s.includes('replace-demo') || s.includes('workflow')) return 'workflow';
     if (s.includes('voice') || s.includes('slop') || s.includes('brief') || s.includes('impact') || s.includes('inbox') || s.includes('live')) return 'voice';
     if (s.includes('foia') || s.includes('redact')) return 'redact';
-    if (s.includes('doc') || s.includes('flyer') || s.includes('notice') || s.includes('policy') || s.includes('legal') || s.includes('rfp') || s.includes('grant') || s.includes('syllabus') || s.includes('intake')) return 'doc';
-    if (s.includes('cloud') || s.includes('deploy') || s.includes('update') || s.includes('bootstrap') || s.includes('model') || s.includes('config') || s.includes('onboard') || s.includes('find-cloud') || s.includes('orchestrator')) return 'terminal';
+    if (s.includes('doc') || s.includes('flyer') || s.includes('notice') || s.includes('policy') || s.includes('legal') || s.includes('rfp') || s.includes('grant') || s.includes('syllabus') || s.includes('intake') || s.includes('literature') || s.includes('pubmed') || s.includes('predictingthepast')) return 'doc';
+    if (s.includes('cloud') || s.includes('deploy') || s.includes('update') || s.includes('bootstrap') || s.includes('model') || s.includes('config') || s.includes('onboard') || s.includes('find-cloud') || s.includes('orchestrator') || s.includes('sci-uv')) return 'terminal';
     return 'skills';
   }
 

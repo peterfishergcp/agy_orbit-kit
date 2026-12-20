@@ -47,7 +47,7 @@ Options:
   --alias <HOST_ALIAS>            SSH Host alias shown in Antigravity Desktop (default: orbit-cloud-sandbox)
   --prebake-orbit-kit <REPO_DIR>  Stream local Orbit Kit dist/scripts/layer3-configs over IAP and install on sandbox (zero GitHub creds on VM)
   --agency-config <CONFIG_JSON>   Optional relative path inside repo (e.g. layer3-configs/examples/state-dot.agency-config.json) for --prebake-orbit-kit
-  --profile <PROFILE>             Profile for --prebake-orbit-kit (core|gov|higher-ed|all-packs|full; default: full)
+  --profile <PROFILE>             Profile for --prebake-orbit-kit (core|gov|higher-ed|science|all-packs|full; default: full)
   --no-remote-rule                Skip copying remote-cloud-auth.md into sandbox ~/.gemini/antigravity/rules/
   -h, --help                      Show this help
 EOF
@@ -250,8 +250,8 @@ if [ "$MODE" = "setup" ] && [ -n "$PREBAKE_REPO_DIR" ]; then
     echo "ERROR: --prebake-orbit-kit dir must contain dist/ and scripts/install-orbit-kit.sh: ${PREBAKE_REPO_DIR}" >&2
     exit 1
   fi
-  if [[ ! "$PREBAKE_PROFILE" =~ ^(core|gov|higher-ed|all-packs|full)$ ]]; then
-    echo "ERROR: Invalid --profile '${PREBAKE_PROFILE}' (expected core|gov|higher-ed|all-packs|full)." >&2
+  if [[ ! "$PREBAKE_PROFILE" =~ ^(core|gov|higher-ed|science|all-packs|full)$ ]]; then
+    echo "ERROR: Invalid --profile '${PREBAKE_PROFILE}' (expected core|gov|higher-ed|science|all-packs|full)." >&2
     exit 1
   fi
   CONFIG_FLAG=""
