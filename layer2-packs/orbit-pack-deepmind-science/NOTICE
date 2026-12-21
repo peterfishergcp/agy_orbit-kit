@@ -9,6 +9,7 @@ Orbit Kit Adaptations:
   - Hardened `ob-sci-uv` to replace blind pipe-to-shell commands (`curl | sh` / `irm | iex`) with auditable package-manager installs (`brew`, `winget`, `pipx`, or download-inspect-execute) and corporate TLS/IT approval guidance.
   - Hardened `ob-predictingthepast` to render HTML dashboards via zero-server Orbit Preview / Side-Pane HTML artifacts instead of `python -m http.server --bind 0.0.0.0`, and documented the official DeepMind `ithaca-resources` GCS checkpoint allowlist.
   - Hardened `ob-sci-credentials` to write `~/.env` with owner-only permissions (`umask 077` / `chmod 600`) and avoid storing GCP Service Account JSON keys in `.env`.
+  - Hardened `ob-protein-sequence-similarity-search/scripts/mmseqs2_search.py` (`extract_safe_a3m_members()`) to reject symlinks, hardlinks, non-regular entries, path traversal, Windows drive/backslash paths, and non-`.a3m` entries when extracting remote ColabFold `.tar.gz` archives.
   - Preserved all upstream scientific database Terms of Use & citations in `SKILL_LICENSES.md`.
 
 This is not an officially supported Google product.

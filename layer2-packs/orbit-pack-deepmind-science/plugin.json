@@ -1,7 +1,7 @@
 {
   "name": "orbit-pack-deepmind-science",
   "displayName": "Orbit Pack - Deep Mind Science",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Optional Layer 2 vertical pack bundling 40 curated Google DeepMind Science Skills for genomics, structural biology, drug discovery, clinical/regulatory databases, scientific literature search, and ancient epigraphy - hardened for Orbit Kit.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
