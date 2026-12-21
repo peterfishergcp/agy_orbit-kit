@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & DOM Tests for Orbit Kit v1.6.0 Deep Mind Science Layer 2 Pack (`orbit-pack-deepmind-science`):
+ * Unit & DOM Tests for Orbit Kit v1.6.1 Deep Mind Science Layer 2 Pack (`orbit-pack-deepmind-science`):
  *   - All 40 skills present with valid ob-* YAML frontmatter & parseSkillFrontmatter parity
  *   - Security hardening checks: zero pipe-to-shell in ob-sci-uv, zero --bind 0.0.0.0 in ob-predictingthepast,
  *     umask 077 / chmod 600 in ob-sci-credentials, and zero un-prefixed `uv` / `credentials` skill refs
@@ -10,6 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -60,6 +61,11 @@ test('orbit-pack-deepmind-science enforces Orbit security hardening patches and 
   const credMd = fs.readFileSync(path.join(SKILLS_DIR, 'ob-sci-credentials', 'SKILL.md'), 'utf-8');
   assert.ok(credMd.includes('umask 077') && credMd.includes('chmod 600'), 'ob-sci-credentials must enforce 0600 permissions on ~/.env');
 
+  const mmseqsPy = path.join(SKILLS_DIR, 'ob-protein-sequence-similarity-search', 'scripts', 'mmseqs2_search.py');
+  const mmseqsSrc = fs.readFileSync(mmseqsPy, 'utf-8');
+  assert.ok(mmseqsSrc.includes('def extract_safe_a3m_members('), 'mmseqs2_search.py must define extract_safe_a3m_members()');
+  assert.ok(!mmseqsSrc.includes('tar.extract('), 'mmseqs2_search.py must not call unfiltered tar.extract()');
+
   for (const slug of fs.readdirSync(SKILLS_DIR).sort()) {
     const mdPath = path.join(SKILLS_DIR, slug, 'SKILL.md');
     if (!fs.existsSync(mdPath)) continue;
@@ -67,6 +73,83 @@ test('orbit-pack-deepmind-science enforces Orbit security hardening patches and 
     assert.ok(!/Read the `uv` skill|the `uv` skill/i.test(txt), `Unrewritten uv skill reference in ${slug}`);
     assert.ok(!/the `credentials` skill|`credentials` skill/i.test(txt), `Unrewritten credentials skill reference in ${slug}`);
   }
+});
+
+test('mmseqs2_search.py extract_safe_a3m_members blocks symlink pivots, hardlinks, traversal, and non-a3m files', () => {
+  const mmseqsPy = path.join(SKILLS_DIR, 'ob-protein-sequence-similarity-search', 'scripts', 'mmseqs2_search.py');
+  execFileSync('python3', ['-m', 'py_compile', mmseqsPy], { stdio: 'pipe' });
+
+  const pyTest = `
+import importlib.util, io, os, sys, tarfile, tempfile, types
+
+# Stub polite_http so mmseqs2_search imports cleanly under stdlib-only python3
+fake_mod = types.ModuleType("polite_http")
+fake_client_mod = types.ModuleType("polite_http.http_client")
+class _DummyClient:
+    def __init__(self, *a, **kw): pass
+fake_client_mod.HttpClient = _DummyClient
+fake_client_mod.HttpError = RuntimeError
+fake_mod.http_client = fake_client_mod
+sys.modules["polite_http"] = fake_mod
+sys.modules["polite_http.http_client"] = fake_client_mod
+
+spec = importlib.util.spec_from_file_location("mmseqs2_search", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+with tempfile.TemporaryDirectory() as outer:
+    dest = os.path.join(outer, "extract")
+    os.makedirs(dest)
+    tar_path = os.path.join(outer, "crafted.tar.gz")
+    outside_probe = os.path.join(outer, "pwned.a3m")
+
+    def add_bytes(tf, name, data):
+        ti = tarfile.TarInfo(name=name)
+        ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+
+    with tarfile.open(tar_path, "w:gz") as tf:
+        # 1. Legitimate ColabFold regular files (including leading ./)
+        add_bytes(tf, "uniref.a3m", b">q\\nMKT\\n")
+        add_bytes(tf, "./bfd.mgnify30.metaeuk30.smag30.a3m", b">q\\nMKT\\n")
+        # 2. Malicious symlink pivot + follow-up write
+        sym = tarfile.TarInfo(name="pivot")
+        sym.type = tarfile.SYMTYPE
+        sym.linkname = outer
+        tf.addfile(sym)
+        add_bytes(tf, "pivot/pwned.a3m", b"BAD")
+        # 3. Direct symlink masquerading as .a3m
+        sym2 = tarfile.TarInfo(name="evil.a3m")
+        sym2.type = tarfile.SYMTYPE
+        sym2.linkname = "/etc/passwd"
+        tf.addfile(sym2)
+        # 4. Hardlink
+        hl = tarfile.TarInfo(name="hard.a3m")
+        hl.type = tarfile.LNKTYPE
+        hl.linkname = "uniref.a3m"
+        tf.addfile(hl)
+        # 5. Traversal, absolute, backslash, Windows drive, non-.a3m
+        add_bytes(tf, "../escape.a3m", b"BAD")
+        add_bytes(tf, "sub/../../escape2.a3m", b"BAD")
+        add_bytes(tf, "/tmp/abs.a3m", b"BAD")
+        add_bytes(tf, "dir\\\\win.a3m", b"BAD")
+        add_bytes(tf, "C:drive.a3m", b"BAD")
+        add_bytes(tf, "payload.sh", b"#!/bin/sh\\n")
+
+    extracted = mod.extract_safe_a3m_members(tar_path, dest)
+    names = sorted(os.path.relpath(p, dest) for p in extracted)
+    # Note: pivot/pwned.a3m is a regular file under a non-symlink subdir created inside dest (pivot symlink was never created!)
+    assert not os.path.exists(outside_probe), "Symlink pivot wrote outside dest!"
+    assert not os.path.exists(os.path.join(dest, "evil.a3m")), "Symlink .a3m must be skipped"
+    assert not os.path.exists(os.path.join(dest, "hard.a3m")), "Hardlink .a3m must be skipped"
+    assert not os.path.exists(os.path.join(dest, "payload.sh")), "Non-.a3m file must be skipped"
+    assert "uniref.a3m" in names, f"Expected uniref.a3m, got {names}"
+    assert "bfd.mgnify30.metaeuk30.smag30.a3m" in names, f"Expected bfd file, got {names}"
+    assert not any("escape" in n or "abs" in n or "win" in n or "drive" in n for n in names), f"Unsafe entry extracted: {names}"
+print("TAR_SECURITY_TEST_OK")
+`;
+  const out = execFileSync('python3', ['-c', pyTest, mmseqsPy], { encoding: 'utf-8' });
+  assert.ok(out.includes('TAR_SECURITY_TEST_OK'));
 });
 
 test('Layer 2 allowlists and Layer 3 agency_config_loader accept orbit-pack-deepmind-science', () => {
@@ -87,7 +170,7 @@ test('Orbit Skills sidecar renders the Deep Mind Science category and supports s
   const commonJs = fs.readFileSync(path.join(REPO_ROOT, 'layer1-core', 'shared', 'sidecar_common.js'), 'utf-8');
   const appJs = fs.readFileSync(path.join(skillsDir, 'app.js'), 'utf-8');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  const suiteVersion = verMatch ? verMatch[1] : '1.6.0';
+  const suiteVersion = verMatch ? verMatch[1] : '1.6.1';
 
   class FakeClassList {
     constructor(n) { this.n = n; this.set = new Set(); }

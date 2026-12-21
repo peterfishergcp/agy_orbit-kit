@@ -29,7 +29,9 @@ output file specified via the required --output flag.
 
 import argparse
 import json
+import ntpath
 import os
+import pathlib
 import shutil
 import sys
 import tarfile
@@ -137,6 +139,58 @@ def parse_a3m(file_path, q_len):
 
   homologues.sort(key=lambda x: x["e_value"])
   return homologues
+
+
+def extract_safe_a3m_members(tar_path, dest_dir):
+  """Safely extract regular .a3m files from a .tar.gz archive into dest_dir."""
+  base_real = os.path.realpath(dest_dir)
+  extracted_paths = []
+
+  with tarfile.open(tar_path, "r:gz") as tar:
+    for member in tar.getmembers():
+      if member.issym() or member.islnk() or not member.isreg():
+        continue
+
+      raw_name = member.name
+      if (
+          not raw_name
+          or "\x00" in raw_name
+          or "\\" in raw_name
+          or raw_name.startswith("/")
+          or os.path.isabs(raw_name)
+          or ntpath.splitdrive(raw_name)[0]
+      ):
+        continue
+
+      parts = pathlib.PurePosixPath(raw_name).parts
+      if not parts or ".." in parts or "." in parts:
+        continue
+      if not parts[-1].endswith(".a3m"):
+        continue
+
+      target_path = os.path.normpath(os.path.join(base_real, *parts))
+      parent_real = os.path.realpath(os.path.dirname(target_path))
+      if os.path.commonpath([base_real, parent_real]) != base_real:
+        continue
+
+      target_real = os.path.join(parent_real, parts[-1])
+      if (
+          os.path.commonpath([base_real, target_real]) != base_real
+          or target_real == base_real
+          or os.path.islink(target_real)
+      ):
+        continue
+
+      os.makedirs(parent_real, exist_ok=True)
+      src = tar.extractfile(member)
+      if src is None:
+        continue
+      with src, open(target_real, "wb") as dst:
+        shutil.copyfileobj(src, dst)
+
+      extracted_paths.append(target_real)
+
+  return extracted_paths
 
 
 def search_mmseqs2(query_input, output_md, json_file, include_mgnify=False):
@@ -253,11 +307,7 @@ def _run_mmseqs2(query_input, json_file, include_mgnify, tty):
     with open(tar_path, "wb") as f:
       f.write(raw_data)
 
-    with tarfile.open(tar_path, "r:gz") as tar:
-      for member in tar.getmembers():
-        if member.name.startswith("/") or ".." in member.name:
-          continue
-        tar.extract(member, path=tmp_dir)
+    extract_safe_a3m_members(tar_path, tmp_dir)
 
     os.remove(tar_path)
   except (
