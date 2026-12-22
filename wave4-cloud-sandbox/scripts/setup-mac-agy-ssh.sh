@@ -142,14 +142,14 @@ VM_STATUS="$("$GCLOUD_BIN" compute instances describe "${VM_NAME}" \
   --format="value(status)" \
   --quiet)"
 
+VM_WAS_STARTED=0
 if [ "$VM_STATUS" != "RUNNING" ]; then
   echo "Sandbox is ${VM_STATUS}; starting VM..."
   "$GCLOUD_BIN" compute instances start "${VM_NAME}" \
     --project="${PROJECT_ID}" \
     --zone="${ZONE}" \
     --quiet
-  echo "Waiting 15s for SSH daemon over IAP..."
-  sleep 15
+  VM_WAS_STARTED=1
 fi
 
 # 2. Verify zero public IP posture
@@ -226,7 +226,7 @@ fi
 # 5. Live IAP SSH verification probe + remote telemetry check
 echo ""
 echo "Testing live IAP TCP tunnel + OS Login SSH connection..."
-ssh -o BatchMode=yes -o ConnectTimeout=25 "${HOST_ALIAS}" '
+SSH_PROBE_CMD='
   set -e
   mkdir -p "$HOME/workspace" "$HOME/.gemini/antigravity/rules"
   echo "  Remote Hostname:   $(hostname)"
@@ -237,6 +237,34 @@ ssh -o BatchMode=yes -o ConnectTimeout=25 "${HOST_ALIAS}" '
   echo "  Idle Timer:        $(systemctl is-active orbit-idle-watchdog.timer 2>/dev/null || true)"
   echo "  Bootstrap Marker:  $(cat /var/lib/orbit-sandbox-ready 2>/dev/null || echo still-running)"
 '
+
+if [ "$VM_WAS_STARTED" -eq 1 ]; then
+  SSH_MAX_ATTEMPTS=12
+  SSH_RETRY_DELAY=5
+else
+  SSH_MAX_ATTEMPTS=3
+  SSH_RETRY_DELAY=3
+fi
+
+SSH_ATTEMPT=1
+SSH_ERR_FILE="$(mktemp)"
+trap 'rm -f "$SSH_ERR_FILE"' EXIT
+
+while [ "$SSH_ATTEMPT" -le "$SSH_MAX_ATTEMPTS" ]; do
+  if ssh -o BatchMode=yes -o ConnectTimeout=25 "${HOST_ALIAS}" "$SSH_PROBE_CMD" 2>"$SSH_ERR_FILE"; then
+    break
+  fi
+  if [ "$SSH_ATTEMPT" -eq "$SSH_MAX_ATTEMPTS" ]; then
+    cat "$SSH_ERR_FILE" >&2
+    echo "ERROR: IAP SSH connection to ${HOST_ALIAS} failed after ${SSH_MAX_ATTEMPTS} attempts." >&2
+    exit 1
+  fi
+  echo "  Waiting for SSH daemon over IAP (attempt ${SSH_ATTEMPT}/${SSH_MAX_ATTEMPTS}); retrying in ${SSH_RETRY_DELAY}s..."
+  sleep "$SSH_RETRY_DELAY"
+  SSH_ATTEMPT=$((SSH_ATTEMPT + 1))
+done
+rm -f "$SSH_ERR_FILE"
+trap - EXIT
 
 # 6. Install headless remote-cloud-auth.md rule inside sandbox
 if [ "$MODE" = "setup" ] && [ "$INSTALL_REMOTE_RULE" -eq 1 ] && [ -f "$REMOTE_RULE_SRC" ]; then
