@@ -1,8 +1,8 @@
 {
   "name": "orbit-design",
   "displayName": "Orbit Design & Preview",
-  "version": "1.6.1",
-  "description": "Zero-server HTML dashboards, 4-tab audited budget spreadsheets (/ob-sheets-pro), responsive 16:9 slide decks, 1-page flyers, frontend design, and the sandboxed Orbit Preview viewer.",
+  "version": "1.6.2",
+  "description": "Zero-server HTML dashboards, 4-tab audited budget spreadsheets (/ob-sheets-pro), responsive 16:9 slide decks, 1-page flyers, interactive AI Avatar Studio (/ob-avatar), custom Matrix/agency Antigravity UI themes (/ob-theme), Nano Banana 3 visual asset studio (/ob-nano-banana-3), frontend design, and the sandboxed Orbit Preview viewer.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

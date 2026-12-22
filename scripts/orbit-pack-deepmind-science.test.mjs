@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 /**
- * Unit & DOM Tests for Orbit Kit v1.6.1 Deep Mind Science Layer 2 Pack (`orbit-pack-deepmind-science`):
- *   - All 40 skills present with valid ob-* YAML frontmatter & parseSkillFrontmatter parity
- *   - Security hardening checks: zero pipe-to-shell in ob-sci-uv, zero --bind 0.0.0.0 in ob-predictingthepast,
- *     umask 077 / chmod 600 in ob-sci-credentials, and zero un-prefixed `uv` / `credentials` skill refs
- *   - Upstream Apache-2.0 LICENSE, NOTICE, and SKILL_LICENSES.md preserved
- *   - Layer 3 agency_config_loader accepts `orbit-pack-deepmind-science` in `packs.verticalPacks`
- *   - Orbit Skills sidecar DOM renders the "Deep Mind Science" category bar & supports searching "Deep Mind Science"
+ * Unit & DOM Tests for Orbit Kit v1.6.2 Curated Deep Mind Science Pack (5 skills)
+ * & New Layer 1 Visual/Orchestrator Skills (ob-avatar, ob-theme, ob-nano-banana-3, Gemini Helium):
+ *   - Exactly 5 curated skills in orbit-pack-deepmind-science with valid ob-* frontmatter
+ *   - Inline auditable uv & safe .env instructions (zero pipe-to-shell, zero dead ob-sci-* refs)
+ *   - Upstream Apache-2.0 LICENSE, NOTICE, and trimmed SKILL_LICENSES.md preserved
+ *   - New Layer 1 skills (ob-avatar, ob-theme, ob-nano-banana-3) + sanitized Matrix SVGs + Gemini Helium orchestrator guide
+ *   - Orbit Skills sidecar DOM renders "Deep Mind Science" category and bespoke research/avatar/theme/image thumbnails
  */
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -24,20 +23,30 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PACK_DIR = path.join(REPO_ROOT, 'layer2-packs', 'orbit-pack-deepmind-science');
 const SKILLS_DIR = path.join(PACK_DIR, 'skills');
+const DESIGN_SKILLS_DIR = path.join(REPO_ROOT, 'layer1-core', 'orbit-design', 'skills');
+const ONBOARD_SKILLS_DIR = path.join(REPO_ROOT, 'layer1-core', 'orbit-onboarding', 'skills');
 
-test('orbit-pack-deepmind-science bundles 40 valid ob-* skills with Apache-2.0 attribution files', () => {
+const EXPECTED_SCIENCE_SKILLS = [
+  'ob-clinical-trials-database',
+  'ob-literature-search-arxiv',
+  'ob-literature-search-openalex',
+  'ob-openfda-database',
+  'ob-pubmed-database',
+];
+
+test('orbit-pack-deepmind-science bundles exactly the 5 curated ob-* research/health skills with Apache-2.0 attribution', () => {
   for (const req of ['plugin.json', 'LICENSE', 'NOTICE', 'SKILL_LICENSES.md', 'assets/logo.svg']) {
     assert.ok(fs.existsSync(path.join(PACK_DIR, req)), `Missing required file: ${req}`);
   }
   const pj = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'plugin.json'), 'utf-8'));
   assert.equal(pj.name, 'orbit-pack-deepmind-science');
   assert.equal(pj.displayName, 'Orbit Pack - Deep Mind Science');
+  assert.ok(Array.isArray(pj.suggestedPrompts) && pj.suggestedPrompts.length <= 3, 'suggestedPrompts must have <= 3 items');
 
   const dirs = fs.readdirSync(SKILLS_DIR).filter((d) => fs.lstatSync(path.join(SKILLS_DIR, d)).isDirectory()).sort();
-  assert.equal(dirs.length, 40, `Expected 40 Deep Mind Science skills, found ${dirs.length}`);
+  assert.deepEqual(dirs, EXPECTED_SCIENCE_SKILLS, `Expected 5 curated Deep Mind Science skills, found ${dirs.join(', ')}`);
 
   for (const slug of dirs) {
-    assert.ok(slug.startsWith('ob-'), `Skill slug missing ob- prefix: ${slug}`);
     const mdPath = path.join(SKILLS_DIR, slug, 'SKILL.md');
     assert.ok(fs.existsSync(mdPath), `Missing SKILL.md in ${slug}`);
     const raw = fs.readFileSync(mdPath, 'utf-8');
@@ -48,108 +57,55 @@ test('orbit-pack-deepmind-science bundles 40 valid ob-* skills with Apache-2.0 a
   }
 });
 
-test('orbit-pack-deepmind-science enforces Orbit security hardening patches and rewritten cross-refs', () => {
-  const uvMd = fs.readFileSync(path.join(SKILLS_DIR, 'ob-sci-uv', 'SKILL.md'), 'utf-8');
-  assert.ok(!/(?:curl|wget)[^\n`|]*\|\s*(?:ba|z)?sh/i.test(uvMd), 'ob-sci-uv must not recommend curl | sh');
-  assert.ok(!/\birm\b[^\n`|]*\|\s*iex\b/i.test(uvMd), 'ob-sci-uv must not recommend irm | iex');
-  assert.ok(uvMd.includes('brew install uv') && uvMd.includes('winget install'), 'ob-sci-uv should recommend auditable package managers');
-
-  const ptpMd = fs.readFileSync(path.join(SKILLS_DIR, 'ob-predictingthepast', 'SKILL.md'), 'utf-8');
-  assert.ok(!ptpMd.includes('--bind 0.0.0.0'), 'ob-predictingthepast must not expose http.server on 0.0.0.0');
-  assert.ok(ptpMd.includes('Orbit Preview') && ptpMd.includes('127.0.0.1'), 'ob-predictingthepast must prefer Orbit Preview and loopback 127.0.0.1');
-
-  const credMd = fs.readFileSync(path.join(SKILLS_DIR, 'ob-sci-credentials', 'SKILL.md'), 'utf-8');
-  assert.ok(credMd.includes('umask 077') && credMd.includes('chmod 600'), 'ob-sci-credentials must enforce 0600 permissions on ~/.env');
-
-  const mmseqsPy = path.join(SKILLS_DIR, 'ob-protein-sequence-similarity-search', 'scripts', 'mmseqs2_search.py');
-  const mmseqsSrc = fs.readFileSync(mmseqsPy, 'utf-8');
-  assert.ok(mmseqsSrc.includes('def extract_safe_a3m_members('), 'mmseqs2_search.py must define extract_safe_a3m_members()');
-  assert.ok(!mmseqsSrc.includes('tar.extract('), 'mmseqs2_search.py must not call unfiltered tar.extract()');
-
-  for (const slug of fs.readdirSync(SKILLS_DIR).sort()) {
-    const mdPath = path.join(SKILLS_DIR, slug, 'SKILL.md');
-    if (!fs.existsSync(mdPath)) continue;
-    const txt = fs.readFileSync(mdPath, 'utf-8');
+test('orbit-pack-deepmind-science inlines auditable uv & safe .env rules with zero dead cross-refs', () => {
+  for (const slug of EXPECTED_SCIENCE_SKILLS) {
+    const txt = fs.readFileSync(path.join(SKILLS_DIR, slug, 'SKILL.md'), 'utf-8');
+    assert.ok(txt.includes('brew install uv') && txt.includes('winget install'), `Missing auditable uv install guidance in ${slug}`);
+    assert.ok(!txt.includes('ob-sci-uv'), `Dead ob-sci-uv reference in ${slug}`);
+    assert.ok(!txt.includes('ob-sci-credentials'), `Dead ob-sci-credentials reference in ${slug}`);
     assert.ok(!/Read the `uv` skill|the `uv` skill/i.test(txt), `Unrewritten uv skill reference in ${slug}`);
     assert.ok(!/the `credentials` skill|`credentials` skill/i.test(txt), `Unrewritten credentials skill reference in ${slug}`);
   }
+  const licTable = fs.readFileSync(path.join(PACK_DIR, 'SKILL_LICENSES.md'), 'utf-8');
+  for (const slug of EXPECTED_SCIENCE_SKILLS) {
+    assert.ok(licTable.includes(slug), `SKILL_LICENSES.md missing ${slug}`);
+  }
+  assert.ok(!licTable.includes('ob-pymol') && !licTable.includes('ob-jaspar-database'), 'SKILL_LICENSES.md still lists dropped skills');
 });
 
-test('mmseqs2_search.py extract_safe_a3m_members blocks symlink pivots, hardlinks, traversal, and non-a3m files', () => {
-  const mmseqsPy = path.join(SKILLS_DIR, 'ob-protein-sequence-similarity-search', 'scripts', 'mmseqs2_search.py');
-  execFileSync('python3', ['-m', 'py_compile', mmseqsPy], { stdio: 'pipe' });
+test('v1.6.2 Layer 1 additions (ob-avatar, ob-theme, ob-nano-banana-3) and Gemini Helium orchestrator guide are valid and sanitized', () => {
+  for (const slug of ['ob-avatar', 'ob-theme', 'ob-nano-banana-3']) {
+    const mdPath = path.join(DESIGN_SKILLS_DIR, slug, 'SKILL.md');
+    assert.ok(fs.existsSync(mdPath), `Missing SKILL.md for ${slug}`);
+    const parsed = parseSkillFrontmatter(fs.readFileSync(mdPath, 'utf-8'));
+    assert.equal(parsed.name, slug);
+    assert.ok(parsed.description.length >= 40);
+  }
 
-  const pyTest = `
-import importlib.util, io, os, sys, tarfile, tempfile, types
+  // Verify ob-avatar offline template has zero unsafe DOM sinks and zero localStorage/sessionStorage
+  const avatarTpl = fs.readFileSync(path.join(DESIGN_SKILLS_DIR, 'ob-avatar', 'assets', 'avatar-studio-template.html'), 'utf-8');
+  assert.ok(!/\.(?:innerHTML|outerHTML)\s*=|\binsertAdjacentHTML\s*\(|\bdocument\.write\s*\(|\blocalStorage\b|\bsessionStorage\b/.test(avatarTpl),
+    'avatar-studio-template.html must not use unsafe DOM sinks or browser storage');
+  assert.ok(avatarTpl.includes('prefers-reduced-motion') && avatarTpl.includes('{{AVATAR_NAME}}'));
 
-# Stub polite_http so mmseqs2_search imports cleanly under stdlib-only python3
-fake_mod = types.ModuleType("polite_http")
-fake_client_mod = types.ModuleType("polite_http.http_client")
-class _DummyClient:
-    def __init__(self, *a, **kw): pass
-fake_client_mod.HttpClient = _DummyClient
-fake_client_mod.HttpError = RuntimeError
-fake_mod.http_client = fake_client_mod
-sys.modules["polite_http"] = fake_mod
-sys.modules["polite_http.http_client"] = fake_client_mod
+  // Verify ob-theme Matrix preset JSON + sanitized animated SVGs
+  const matrixJson = JSON.parse(fs.readFileSync(path.join(DESIGN_SKILLS_DIR, 'ob-theme', 'references', 'matrix-rain.json'), 'utf-8'));
+  assert.equal(matrixJson.id, 'matrix-digital-rain');
+  assert.equal(matrixJson.seeds.background, '#020603');
+  for (const svgName of ['matrix-home.svg', 'matrix-chat.svg', 'matrix-chat-column.svg']) {
+    const svgPath = path.join(DESIGN_SKILLS_DIR, 'ob-theme', 'assets', svgName);
+    assert.ok(fs.existsSync(svgPath), `Missing ob-theme asset ${svgName}`);
+    const svgTxt = fs.readFileSync(svgPath, 'utf-8');
+    assert.ok(svgTxt.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), `Invalid root svg in ${svgName}`);
+    assert.ok(!/<script/i.test(svgTxt), `Forbidden <script> in ${svgName}`);
+    assert.ok(!/pfisher|peterfisher/i.test(svgTxt), `Personal identifier leaked in ${svgName}`);
+  }
 
-spec = importlib.util.spec_from_file_location("mmseqs2_search", sys.argv[1])
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-
-with tempfile.TemporaryDirectory() as outer:
-    dest = os.path.join(outer, "extract")
-    os.makedirs(dest)
-    tar_path = os.path.join(outer, "crafted.tar.gz")
-    outside_probe = os.path.join(outer, "pwned.a3m")
-
-    def add_bytes(tf, name, data):
-        ti = tarfile.TarInfo(name=name)
-        ti.size = len(data)
-        tf.addfile(ti, io.BytesIO(data))
-
-    with tarfile.open(tar_path, "w:gz") as tf:
-        # 1. Legitimate ColabFold regular files (including leading ./)
-        add_bytes(tf, "uniref.a3m", b">q\\nMKT\\n")
-        add_bytes(tf, "./bfd.mgnify30.metaeuk30.smag30.a3m", b">q\\nMKT\\n")
-        # 2. Malicious symlink pivot + follow-up write
-        sym = tarfile.TarInfo(name="pivot")
-        sym.type = tarfile.SYMTYPE
-        sym.linkname = outer
-        tf.addfile(sym)
-        add_bytes(tf, "pivot/pwned.a3m", b"BAD")
-        # 3. Direct symlink masquerading as .a3m
-        sym2 = tarfile.TarInfo(name="evil.a3m")
-        sym2.type = tarfile.SYMTYPE
-        sym2.linkname = "/etc/passwd"
-        tf.addfile(sym2)
-        # 4. Hardlink
-        hl = tarfile.TarInfo(name="hard.a3m")
-        hl.type = tarfile.LNKTYPE
-        hl.linkname = "uniref.a3m"
-        tf.addfile(hl)
-        # 5. Traversal, absolute, backslash, Windows drive, non-.a3m
-        add_bytes(tf, "../escape.a3m", b"BAD")
-        add_bytes(tf, "sub/../../escape2.a3m", b"BAD")
-        add_bytes(tf, "/tmp/abs.a3m", b"BAD")
-        add_bytes(tf, "dir\\\\win.a3m", b"BAD")
-        add_bytes(tf, "C:drive.a3m", b"BAD")
-        add_bytes(tf, "payload.sh", b"#!/bin/sh\\n")
-
-    extracted = mod.extract_safe_a3m_members(tar_path, dest)
-    names = sorted(os.path.relpath(p, dest) for p in extracted)
-    # Note: pivot/pwned.a3m is a regular file under a non-symlink subdir created inside dest (pivot symlink was never created!)
-    assert not os.path.exists(outside_probe), "Symlink pivot wrote outside dest!"
-    assert not os.path.exists(os.path.join(dest, "evil.a3m")), "Symlink .a3m must be skipped"
-    assert not os.path.exists(os.path.join(dest, "hard.a3m")), "Hardlink .a3m must be skipped"
-    assert not os.path.exists(os.path.join(dest, "payload.sh")), "Non-.a3m file must be skipped"
-    assert "uniref.a3m" in names, f"Expected uniref.a3m, got {names}"
-    assert "bfd.mgnify30.metaeuk30.smag30.a3m" in names, f"Expected bfd file, got {names}"
-    assert not any("escape" in n or "abs" in n or "win" in n or "drive" in n for n in names), f"Unsafe entry extracted: {names}"
-print("TAR_SECURITY_TEST_OK")
-`;
-  const out = execFileSync('python3', ['-c', pyTest, mmseqsPy], { encoding: 'utf-8' });
-  assert.ok(out.includes('TAR_SECURITY_TEST_OK'));
+  // Verify ob-orchestrator-guide and ob-model-guide highlight Gemini Helium
+  const orchMd = fs.readFileSync(path.join(ONBOARD_SKILLS_DIR, 'ob-orchestrator-guide', 'SKILL.md'), 'utf-8');
+  assert.ok(orchMd.includes('Gemini Helium') && orchMd.includes('Orchestrator Settings') && orchMd.includes('gemini-helium-xhigh'));
+  const modelMd = fs.readFileSync(path.join(ONBOARD_SKILLS_DIR, 'ob-model-guide', 'SKILL.md'), 'utf-8');
+  assert.ok(modelMd.includes('Gemini Helium') && modelMd.includes('gemini-helium-xhigh'));
 });
 
 test('Layer 2 allowlists and Layer 3 agency_config_loader accept orbit-pack-deepmind-science', () => {
@@ -164,13 +120,13 @@ test('Layer 2 allowlists and Layer 3 agency_config_loader accept orbit-pack-deep
   assert.deepEqual(validated.packs.verticalPacks, ['orbit-pack-gov', 'orbit-pack-deepmind-science']);
 });
 
-test('Orbit Skills sidecar renders the Deep Mind Science category and supports searching by category name', async () => {
+test('Orbit Skills sidecar renders Deep Mind Science category & bespoke preview kinds for avatar/theme/image/science', async () => {
   const skillsDir = path.join(REPO_ROOT, 'layer1-core', 'orbit-onboarding', 'sidecars', 'orbit-skills');
   const html = fs.readFileSync(path.join(skillsDir, 'index.html'), 'utf-8');
   const commonJs = fs.readFileSync(path.join(REPO_ROOT, 'layer1-core', 'shared', 'sidecar_common.js'), 'utf-8');
   const appJs = fs.readFileSync(path.join(skillsDir, 'app.js'), 'utf-8');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  const suiteVersion = verMatch ? verMatch[1] : '1.6.1';
+  const suiteVersion = verMatch ? verMatch[1] : '1.6.2';
 
   class FakeClassList {
     constructor(n) { this.n = n; this.set = new Set(); }
@@ -226,9 +182,11 @@ test('Orbit Skills sidecar renders the Deep Mind Science category and supports s
     suiteVersion,
     agency: { config: { org: { displayName: 'Research Lab', shortPrefix: 'Orbit' }, brand: { primaryHex: '#053254', goldHex: '#D5A245', rustHex: '#C1452C' } }, source: 'default' },
     skills: [
-      { slug: 'ob-daily-brief', command: '/ob-daily-brief', description: 'Morning brief', plugin: 'orbit-onboarding', layer: 'layer1', enabled: true },
-      { slug: 'ob-alphafold-database-fetch-and-analyze', command: '/ob-alphafold-database-fetch-and-analyze', description: 'AlphaFold structure analysis', plugin: 'orbit-pack-deepmind-science', layer: 'layer2', enabled: true },
-      { slug: 'ob-pubmed-database', command: '/ob-pubmed-database', description: 'PubMed literature search', plugin: 'orbit-pack-deepmind-science', layer: 'layer2', enabled: true },
+      { slug: 'ob-avatar', command: '/ob-avatar', description: 'AI Avatar Studio', plugin: 'orbit-design', layer: 'layer1', enabled: true },
+      { slug: 'ob-theme', command: '/ob-theme', description: 'Custom Matrix & Agency Themes', plugin: 'orbit-design', layer: 'layer1', enabled: true },
+      { slug: 'ob-nano-banana-3', command: '/ob-nano-banana-3', description: 'Nano Banana 3 Asset Studio', plugin: 'orbit-design', layer: 'layer1', enabled: true },
+      { slug: 'ob-literature-search-arxiv', command: '/ob-literature-search-arxiv', description: 'arXiv literature search', plugin: 'orbit-pack-deepmind-science', layer: 'layer2', enabled: true },
+      { slug: 'ob-openfda-database', command: '/ob-openfda-database', description: 'openFDA recalls and safety', plugin: 'orbit-pack-deepmind-science', layer: 'layer2', enabled: true },
     ],
     clawyMascotDataUri: '',
     liveStatus: { ready: false },
@@ -259,16 +217,22 @@ test('Orbit Skills sidecar renders the Deep Mind Science category and supports s
   });
 
   vm.runInContext(commonJs, ctx);
+  assert.equal(ctx.window.OrbitUI.pickPreviewKind('ob-avatar'), 'avatar');
+  assert.equal(ctx.window.OrbitUI.pickPreviewKind('ob-theme'), 'theme');
+  assert.equal(ctx.window.OrbitUI.pickPreviewKind('ob-nano-banana-3'), 'image');
+  assert.equal(ctx.window.OrbitUI.pickPreviewKind('ob-openfda-database'), 'science');
+  assert.equal(ctx.window.OrbitUI.pickPreviewKind('ob-clinical-trials-database'), 'science');
+  assert.equal(ctx.window.OrbitUI.pickPreviewKind('ob-pubmed-database'), 'science');
+
   vm.runInContext(appJs, ctx);
   await new Promise((r) => setImmediate(() => setImmediate(r)));
 
   const headers = collect(body, (n) => n.tagName === 'H3' && n.classList.contains('section-title')).map((n) => n.textContent);
   assert.ok(headers.includes('Deep Mind Science'), `Expected "Deep Mind Science" section header, got: ${headers.join(', ')}`);
 
-  // Verify searching "Deep Mind Science" filters strictly to the Deep Mind Science skills
   const searchInput = doc.getElementById('skills-search-input');
   assert.ok(searchInput, 'Expected #skills-search-input');
   searchInput.dispatch('input', { target: { value: 'Deep Mind Science' } });
   const visibleCmds = collect(body, (n) => n.classList.contains('skill-cmd')).map((n) => n.textContent);
-  assert.deepEqual(visibleCmds, ['/ob-alphafold-database-fetch-and-analyze', '/ob-pubmed-database']);
+  assert.deepEqual(visibleCmds, ['/ob-literature-search-arxiv', '/ob-openfda-database']);
 });

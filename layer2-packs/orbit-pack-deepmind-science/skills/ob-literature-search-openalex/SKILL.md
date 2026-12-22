@@ -15,24 +15,14 @@ metadata:
 
 ## Prerequisites
 
-1.  **`ob-sci-uv`**: Read the `ob-sci-uv` skill and follow its Setup instructions to ensure
-    `uv` is installed and on PATH.
+1.  **`uv` Python Runtime**: Check `uv --version`. If missing, install via an auditable package manager (macOS/Linux: `brew install uv` or `pipx install uv`; Windows: `winget install --id=astral-sh.uv -e`) — never run uninspected pipe-to-shell installers (`curl | sh` or `irm | iex`).
 2.  **User Notification**: If .licenses/literature_search_openalex_LICENSE.txt
     does not already exist in the workspace root directory then (1) prominently
     notify the user to check the terms at https://help.openalex.org/ and to
     always check the license of the papers retrieved by the skill for any
     restrictions, then (2) create the file recording the notification text and
     timestamp.
-3.  **`.env` file**: Make sure the `.env` file exists in your home directory.
-    Create one if it does not exist.
-4.  **`OPENALEX_API_KEY`** (optional but recommended): The skill works without a
-    key, but keyless requests share a $0.10/day budget per IP address. A free
-    key has its own $1/day budget and higher rate limits, and is required to
-    download full text from content.openalex.org (`download-pdf`). Adding
-    `mailto` (the former "polite pool") no longer raises limits. You can obtain
-    a free key at OpenAlex.org → account settings. Whenever checking for or
-    requesting this key, you **MUST** use the safe credentials protocol in the
-    `ob-sci-credentials` skill, without blocking keyless execution if it is unset.
+3.  **Optional `OPENALEX_API_KEY` (Safe Local Storage)**: The skill works keyless ($0.10/day shared IP budget). For higher limits ($1/day free key from OpenAlex account settings) or `content.openalex.org` PDF downloads, instruct the user to add `OPENALEX_API_KEY=...` directly into `~/.env` with owner-only permissions (`umask 077 && touch ~/.env && chmod 600 ~/.env`). Never ask users to paste raw API keys into chat, never print secret values, and do not block keyless queries if unset.
 
 ## Core Rules
 
@@ -46,9 +36,9 @@ metadata:
 4.  **No fabrication.** Never invent OpenAlex IDs or DOIs. Use `resolve`/`get`
     to look them up. Report empty results accurately.
 5.  **API key.** If a command returns 401, returns 429 because of a rate limit
-    or exhausted daily budget, or you need high-volume queries, you **MUST** use
-    the safe credentials protocol in the `ob-sci-credentials` skill to check for and
-    request the `OPENALEX_API_KEY` to help the user add it to their `.env` file.
+    or exhausted daily budget, or you need high-volume queries, guide the user
+    to add `OPENALEX_API_KEY` locally into `~/.env` (`chmod 600 ~/.env`) without
+    pasting the key into chat.
     A free key does not fix a 429 `Plan upgrade required` error.
 6.  **Keep output small.** Always use `--select` and `--per-page 5–10` for
     overview queries. Pipe `filter` output to a file (`> results.json`), then
@@ -103,13 +93,12 @@ Entity types (shared across commands): `works`, `authors`, `sources`,
 (`content.openalex.org` requires `OPENALEX_API_KEY`; falls back to alternative
 `pdf_url` locations from work metadata if unauthenticated or if the primary
 server fails). Always run `download-pdf` and verify any downloaded PDF is
-non-empty and not corrupted; if `OPENALEX_API_KEY` is missing, also refer to the
-`ob-sci-credentials` skill to help the user add it.
+non-empty and not corrupted; if `OPENALEX_API_KEY` is missing, remind the user
+they can add it locally to `~/.env` (`chmod 600 ~/.env`) for direct full-text access.
 
 **rate-limit** — Check current rate limit and daily credit status (reports
 shared per-IP limits when keyless, or key-specific limits when
-`OPENALEX_API_KEY` is set; if `OPENALEX_API_KEY` is not set, also refer to the
-`ob-sci-credentials` skill to help the user add it).
+`OPENALEX_API_KEY` is set).
 
 ### Search Tips
 

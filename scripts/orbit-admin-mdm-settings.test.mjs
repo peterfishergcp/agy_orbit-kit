@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit, DOM & Shell Dry-Run Tests for Orbit Kit v1.6.1 Antigravity GA MDM (admin_settings.json):
+ * Unit, DOM & Shell Dry-Run Tests for Orbit Kit v1.6.2 Antigravity GA MDM (admin_settings.json):
  *   1. Valid enterprise admin_settings.json build (Metadata logging preserved 100%, 0 errors).
  *   2. Strict dependentRequired enforcement on authControls.{gcpProjectId, gcpLocation, licenseType}.
  *   3. wifProvider regex validation (accepts short & //iam.googleapis.com/ forms; rejects invalid/traversal).
@@ -316,7 +316,7 @@ describe('Orbit Admin Configurations -> Antigravity MDM safe DOM rendering', () 
 
     const rootEl = new FakeNode('html');
     const verMatch = html.match(/data-version=["']([^"']+)["']/);
-    const suiteVersion = verMatch ? verMatch[1] : '1.6.1';
+    const suiteVersion = verMatch ? verMatch[1] : '1.6.2';
     rootEl.setAttribute('data-version', suiteVersion);
     const body = new FakeNode('body');
     rootEl.appendChild(body);
