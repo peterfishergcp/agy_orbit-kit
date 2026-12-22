@@ -1,7 +1,8 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-pack-higher-ed",
   "displayName": "Orbit Pack - Higher Education",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Optional Layer 2 vertical pack for universities and colleges: sponsored research grant proposal checks and WCAG 2.1 AA / ADA Title II syllabus accessibility audits.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
@@ -14,9 +15,5 @@
     "url": "https://github.com/peterfishergcp"
   },
   "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "provenance": {
-    "creator": "Peter Fisher",
-    "watermarkId": "PF-ORBIT-KIT"
-  }
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit"
 }

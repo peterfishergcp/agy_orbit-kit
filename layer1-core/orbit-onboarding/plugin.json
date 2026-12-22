@@ -1,7 +1,8 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-onboarding",
   "displayName": "Orbit Skills & Onboarding",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Interactive onboarding, displayable Orbit Skills catalog sidecar, daily kickoff brief, inbox triage, authentic voice drafting, model/orchestrator guides, and token usage reporting.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
@@ -15,9 +16,5 @@
     "url": "https://github.com/peterfishergcp"
   },
   "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "provenance": {
-    "creator": "Peter Fisher",
-    "watermarkId": "PF-ORBIT-KIT"
-  }
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit"
 }

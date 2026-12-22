@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & DOM Tests for Orbit Kit v1.6.2 Curated Deep Mind Science Pack (5 skills)
+ * Unit & DOM Tests for Orbit Kit v1.6.3 Curated Deep Mind Science Pack (5 skills)
  * & New Layer 1 Visual/Orchestrator Skills (ob-avatar, ob-theme, ob-nano-banana-3, Gemini Helium):
  *   - Exactly 5 curated skills in orbit-pack-deepmind-science with valid ob-* frontmatter
  *   - Inline auditable uv & safe .env instructions (zero pipe-to-shell, zero dead ob-sci-* refs)
@@ -73,7 +73,7 @@ test('orbit-pack-deepmind-science inlines auditable uv & safe .env rules with ze
   assert.ok(!licTable.includes('ob-pymol') && !licTable.includes('ob-jaspar-database'), 'SKILL_LICENSES.md still lists dropped skills');
 });
 
-test('v1.6.2 Layer 1 additions (ob-avatar, ob-theme, ob-nano-banana-3) and Gemini Helium orchestrator guide are valid and sanitized', () => {
+test('v1.6.3 Layer 1 additions (ob-avatar, ob-theme, ob-nano-banana-3) and Gemini Helium orchestrator guide are valid and sanitized', () => {
   for (const slug of ['ob-avatar', 'ob-theme', 'ob-nano-banana-3']) {
     const mdPath = path.join(DESIGN_SKILLS_DIR, slug, 'SKILL.md');
     assert.ok(fs.existsSync(mdPath), `Missing SKILL.md for ${slug}`);
@@ -126,7 +126,7 @@ test('Orbit Skills sidecar renders Deep Mind Science category & bespoke preview 
   const commonJs = fs.readFileSync(path.join(REPO_ROOT, 'layer1-core', 'shared', 'sidecar_common.js'), 'utf-8');
   const appJs = fs.readFileSync(path.join(skillsDir, 'app.js'), 'utf-8');
   const verMatch = html.match(/data-version=["']([^"']+)["']/);
-  const suiteVersion = verMatch ? verMatch[1] : '1.6.2';
+  const suiteVersion = verMatch ? verMatch[1] : '1.6.3';
 
   class FakeClassList {
     constructor(n) { this.n = n; this.set = new Set(); }
