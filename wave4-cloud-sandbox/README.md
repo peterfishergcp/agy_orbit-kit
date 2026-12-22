@@ -55,13 +55,19 @@ bash wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh \
 
 ![Live Antigravity Desktop connected to Wave 4 Cloud Sandbox](../docs/screenshots/orbit-wave4-live-sandbox.jpg)
 
-### Step 5: Inspect Fleet Visibility, Park, or Tear Down
+### Step 5: Wake, Inspect Fleet Visibility, Park, or Tear Down
 
 Monitor live compliance badges, Ops Agent CPU/memory/disk metrics, Compute Engine auto-stop schedules, IAP/OS Login sessions, Cloud NAT egress, decoded `auditd` logs, and gated **Wake VM / Park ($0/hr)** controls directly in **Orbit Admin -> Sandbox Fleet**, or via CLI:
 
 ![Orbit Admin Wave 4 Sandbox Fleet Governance](../docs/screenshots/orbit-admin-sandbox-fleet.png)
 
 ```bash
+# Wake a parked sandbox VM and verify IAP SSH readiness (without rewriting ~/.ssh/config)
+bash wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh --project YOUR_PROJECT_ID --zone us-east4-a --name orbit-cloud-sandbox --check
+
+# Or start directly via gcloud (allow ~20-35s for sshd over IAP before connecting)
+gcloud compute instances start orbit-cloud-sandbox --project=YOUR_PROJECT_ID --zone=us-east4-a
+
 # Read-only IT Admin fleet visibility & audit commands
 bash wave4-cloud-sandbox/deploy/deploy-sandbox.sh --project YOUR_PROJECT_ID --status
 

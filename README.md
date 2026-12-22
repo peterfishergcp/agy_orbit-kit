@@ -63,6 +63,14 @@ Uninstall Orbit Kit for Antigravity from GitHub repo peterfishergcp/agy_orbit-ki
 ```text
 Deploy and connect the Wave 4 Governed Cloud Sandbox from GitHub repo peterfishergcp/agy_orbit-kit for my GCP project <YOUR_PROJECT_ID> (show dry-run first)
 ```
+**Wake a parked Cloud Sandbox VM:** Because the sandbox auto-parks at `$0/hr` after 60 minutes of idle SSH time (or when stopped manually), wake it before reconnecting in Antigravity Desktop using any of these options:
+- **Connector script (recommended - auto-starts the VM and waits for IAP SSH readiness):**
+  ```bash
+  bash wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh --project <YOUR_PROJECT_ID> --zone us-east4-a --name orbit-cloud-sandbox --check
+  ```
+- **Orbit Admin UI:** Open **Orbit Admin -> Sandbox Fleet** and click **Wake VM**.
+- **Direct `gcloud` CLI:** `gcloud compute instances start orbit-cloud-sandbox --project=<YOUR_PROJECT_ID> --zone=us-east4-a`
+
 See [`wave4-cloud-sandbox/README.md`](wave4-cloud-sandbox/README.md) for the turnkey Mac connector (`wave4-cloud-sandbox/scripts/setup-mac-agy-ssh.sh`), fleet visibility SQL queries, and Tier 2 Cloud Workstations reference.
 
 After installing, reinstalling, or uninstalling, **Reload Window or restart Antigravity Desktop** if sidebar panels do not refresh automatically.
