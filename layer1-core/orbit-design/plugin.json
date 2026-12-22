@@ -1,7 +1,8 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-design",
   "displayName": "Orbit Design & Preview",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Zero-server HTML dashboards, 4-tab audited budget spreadsheets (/ob-sheets-pro), responsive 16:9 slide decks, 1-page flyers, interactive AI Avatar Studio (/ob-avatar), custom Matrix/agency Antigravity UI themes (/ob-theme), Nano Banana 3 visual asset studio (/ob-nano-banana-3), frontend design, and the sandboxed Orbit Preview viewer.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
@@ -15,9 +16,5 @@
     "url": "https://github.com/peterfishergcp"
   },
   "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "provenance": {
-    "creator": "Peter Fisher",
-    "watermarkId": "PF-ORBIT-KIT"
-  }
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit"
 }

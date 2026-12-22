@@ -1,7 +1,8 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-cloud",
   "displayName": "Orbit Cloud Engineering",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "BigQuery SQL translation, Google Cloud CLI onboarding, IAP-protected Cloud Run deployment, legacy refactoring, official Marketplace cloud skill lookup, and /ob-port-prototype.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
@@ -15,9 +16,5 @@
     "url": "https://github.com/peterfishergcp"
   },
   "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "provenance": {
-    "creator": "Peter Fisher",
-    "watermarkId": "PF-ORBIT-KIT"
-  }
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit"
 }

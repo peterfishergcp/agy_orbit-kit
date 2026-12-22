@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.6.2';
-const EXPECTED_TAG = 'orbit-v1.6.2';
+const EXPECTED_VERSION = '1.6.3';
+const EXPECTED_TAG = 'orbit-v1.6.3';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -260,10 +260,16 @@ gate('G06', 'Brand & namespace isolation (zero WV or legacy agy-* leaks)', () =>
   return '0 namespace/brand collisions';
 });
 
-// G07: Valid plugin.json, sidecar.json, and SKILL.md frontmatter across 9 plugins / 60 skills, 0 .disabled
+// G07: Valid plugin.json (strict Marketplace schema), README.md, sidecar.json, and SKILL.md frontmatter across 10 plugins / 68 skills, 0 .disabled
 gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () => {
   const disabled = allRepoFiles.filter((f) => f.endsWith('.disabled'));
   if (disabled.length > 0) throw new Error(`Found .disabled files: ${disabled.join(', ')}`);
+  const ALLOWED_MANIFEST_KEYS = new Set([
+    '$schema', 'name', 'displayName', 'display_name', 'description', 'version',
+    'disabled', 'logo', 'suggestedPrompts', 'suggested_prompts', 'skills',
+    'author', 'homepage', 'repository', 'license',
+  ]);
+  const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
   let skillCount = 0;
   const seenSkills = new Set();
   for (const relPlugin of PLUGIN_DIRS) {
@@ -272,6 +278,20 @@ gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () =
     const pj = JSON.parse(fs.readFileSync(path.join(pDir, 'plugin.json'), 'utf-8'));
     if (pj.name !== pName || pj.version !== EXPECTED_VERSION) {
       throw new Error(`Manifest mismatch in ${relPlugin}`);
+    }
+    if (!KEBAB_RE.test(pj.name)) throw new Error(`Plugin name must be kebab-case in ${relPlugin}: ${pj.name}`);
+    if (pj.$schema !== 'https://antigravity.google/schemas/v1/plugin.json') {
+      throw new Error(`Missing official $schema in ${relPlugin}/plugin.json`);
+    }
+    const extraKeys = Object.keys(pj).filter((k) => !ALLOWED_MANIFEST_KEYS.has(k));
+    if (extraKeys.length > 0) {
+      throw new Error(`Disallowed strict-schema keys in ${relPlugin}/plugin.json: ${extraKeys.join(', ')}`);
+    }
+    if (!Array.isArray(pj.suggestedPrompts) || pj.suggestedPrompts.length < 1 || pj.suggestedPrompts.length > 3) {
+      throw new Error(`suggestedPrompts must have 1-3 entries in ${relPlugin}/plugin.json`);
+    }
+    if (!fs.existsSync(path.join(pDir, 'README.md'))) {
+      throw new Error(`Missing pre-install README.md in ${relPlugin}`);
     }
     if (!fs.existsSync(path.join(pDir, pj.logo))) throw new Error(`Missing logo in ${relPlugin}`);
     const sDir = path.join(pDir, 'skills');

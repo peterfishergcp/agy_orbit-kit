@@ -1,7 +1,8 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-pack-deepmind-science",
   "displayName": "Orbit Pack - Deep Mind Science",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Optional Layer 2 vertical pack bundling 5 curated Google DeepMind Science Skills for Public Sector, Higher Ed, and Public Health research (arXiv, OpenAlex, PubMed, openFDA, and ClinicalTrials.gov) - hardened for Orbit Kit.",
   "license": "Apache-2.0",
   "logo": "assets/logo.svg",
@@ -15,11 +16,5 @@
     "url": "https://github.com/peterfishergcp"
   },
   "homepage": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "repository": "https://github.com/peterfishergcp/agy_orbit-kit",
-  "provenance": {
-    "creator": "Peter Fisher",
-    "watermarkId": "PF-ORBIT-KIT",
-    "upstreamSource": "https://github.com/google-deepmind/science-skills",
-    "upstreamVersion": "1.4.0"
-  }
+  "repository": "https://github.com/peterfishergcp/agy_orbit-kit"
 }
