@@ -1,4 +1,4 @@
-# Orbit Kit for Antigravity (`orbit-v1.6.1`)
+# Orbit Kit for Antigravity (`orbit-v1.6.2`)
 
 > **Disclaimer:** Not an officially supported Google product. This is NOT an official Google product or officially supported Google software. This repository contains demo and reference code provided as-is, without warranty or support, and is not intended for production use. Review, test, and adapt it to your own security, compliance, and operational requirements before using any part of it. Provided under the [Apache License 2.0](LICENSE).
 
@@ -39,12 +39,12 @@ Install Orbit Kit for Antigravity (Government Pack with the State DOT starter co
 Install Orbit Kit for Antigravity (Government Pack with the Municipal City starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**IT Administrators & Full Evaluation** *(Gov + Higher-Ed + Deep Mind Science + Privileged Orbit Admin · 100 skills)*:
+**IT Administrators & Full Evaluation** *(Gov + Higher-Ed + Deep Mind Science + Privileged Orbit Admin · 68 skills)*:
 ```text
 Install Orbit Kit for Antigravity (Full Profile with Gov, Higher-Ed, Deep Mind Science, and Orbit Admin) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
 
-**IT Administrators & Branded Full Evaluation** *(Gov + Higher-Ed + Deep Mind Science + Privileged Orbit Admin + State DOT starter branding · 100 skills)*:
+**IT Administrators & Branded Full Evaluation** *(Gov + Higher-Ed + Deep Mind Science + Privileged Orbit Admin + State DOT starter branding · 68 skills)*:
 ```text
 Install Orbit Kit for Antigravity (Full Profile with the State DOT starter config) from GitHub repo peterfishergcp/agy_orbit-kit
 ```
@@ -78,7 +78,7 @@ After installing, reinstalling, or uninstalling, **Reload Window or restart Anti
 <details>
 <summary>For Antigravity agents &amp; IT MDM teams (pinned release execution &amp; SHA-256 verification)</summary>
 
-- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.6.1` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles and automatically restarting running `orbit-*` sidecars including `Orbit Admin`).
+- **No `agy` CLI required.** Always run the pinned installer from immutable release tag `orbit-v1.6.2` (staged strictly inside `~/.gemini/config/.orbit-kit-stage-dl`, zero `/tmp` or `%TEMP%` writes, fail-closed SHA-256 + Zip-Slip + Zip-Bomb verification, preserving existing `.disabled` skill toggles and automatically restarting running `orbit-*` sidecars including `Orbit Admin`).
 - **Upgrading from installs older than `orbit-v1.3.1`:** Installs older than `1.3.1` must reinstall once because their bundled updater cannot sign in to private repositories. From `orbit-v1.3.1` onward, `/ob-update` and `/ob-admin-update` authenticate automatically via `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token` (sent strictly to `https://raw.githubusercontent.com`).
 - **Profile, reinstall &amp; starter-config mapping:**
   - Government Pack -> `--profile gov` (`-Profile gov`)
@@ -86,11 +86,11 @@ After installing, reinstalling, or uninstalling, **Reload Window or restart Anti
   - Deep Mind Science Pack -> `--profile science` (`-Profile science`)
   - Full Profile (Gov + Higher-Ed + Deep Mind Science + Orbit Admin) -> `--profile full` (`-Profile full`)
   - Reinstall &amp; restart sidecars (including `Orbit Admin`) -> append `--reinstall` (`-Reinstall`)
-  - Starter Layer 3 configs in `layer3-configs/examples/` at tag `orbit-v1.6.1`: `state-dot.agency-config.json`, `state-university.agency-config.json`, `municipal-city.agency-config.json` (download to `$S/<file>` and pass `--config "$S/<file>"` or `-ConfigPath "$s\<file>"`).
-- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.6.1` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.6.1 <profile/reinstall/config flags>`, and remove `$S`.
-- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.6.1` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.6.1 <profile/reinstall/config flags>`, and remove `$s`.
-- **Uninstall:** Download and run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows) from tag `orbit-v1.6.1` (supports `--admin-only` / `-AdminOnly` to remove only `orbit-admin`).
-- **Private repository download:** Fetch both the installer script and any starter config via `gh api "repos/peterfishergcp/agy_orbit-kit/contents/<path>?ref=orbit-v1.6.1" --jq '.content | @base64d'` (for example `scripts/install-orbit-kit.sh` and `layer3-configs/examples/state-dot.agency-config.json`), then run with `--repo peterfishergcp/agy_orbit-kit --ref orbit-v1.6.1 <profile/reinstall/config flags>`; the installer authenticates bundle downloads automatically via `gh auth token` / `GITHUB_TOKEN`.
+  - Starter Layer 3 configs in `layer3-configs/examples/` at tag `orbit-v1.6.2`: `state-dot.agency-config.json`, `state-university.agency-config.json`, `municipal-city.agency-config.json` (download to `$S/<file>` and pass `--config "$S/<file>"` or `-ConfigPath "$s\<file>"`).
+- **macOS / Linux:** Download `scripts/install-orbit-kit.sh` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.6.2` into `$HOME/.gemini/config/.orbit-kit-stage-dl`, run `bash "$S/install-orbit-kit.sh" --repo peterfishergcp/agy_orbit-kit --ref orbit-v1.6.2 <profile/reinstall/config flags>`, and remove `$S`.
+- **Windows PowerShell:** Download `scripts/install-orbit-kit.ps1` from `peterfishergcp/agy_orbit-kit` at tag `orbit-v1.6.2` into `$env:USERPROFILE\.gemini\config\.orbit-kit-stage-dl`, run `powershell -NoProfile -ExecutionPolicy Bypass -File "$s\install-orbit-kit.ps1" -Repo peterfishergcp/agy_orbit-kit -Ref orbit-v1.6.2 <profile/reinstall/config flags>`, and remove `$s`.
+- **Uninstall:** Download and run `scripts/uninstall-orbit-kit.sh` (macOS/Linux) or `scripts/uninstall-orbit-kit.ps1` (Windows) from tag `orbit-v1.6.2` (supports `--admin-only` / `-AdminOnly` to remove only `orbit-admin`).
+- **Private repository download:** Fetch both the installer script and any starter config via `gh api "repos/peterfishergcp/agy_orbit-kit/contents/<path>?ref=orbit-v1.6.2" --jq '.content | @base64d'` (for example `scripts/install-orbit-kit.sh` and `layer3-configs/examples/state-dot.agency-config.json`), then run with `--repo peterfishergcp/agy_orbit-kit --ref orbit-v1.6.2 <profile/reinstall/config flags>`; the installer authenticates bundle downloads automatically via `gh auth token` / `GITHUB_TOKEN`.
 - **Enterprise MDM deployment:** See `mdm-templates/` for Microsoft Intune, Windows GPO, and macOS Jamf Pro policies, plus `--base-url` for internal HTTPS mirrors.
 
 </details>
@@ -141,7 +141,7 @@ Antigravity Desktop (v2.39+) connects over Identity-Aware Proxy (IAP) and OS Log
 
 ![Wave 4 Governed Cloud Sandbox Architecture](docs/screenshots/orbit-wave4-cloud-sandbox.png)
 
-*Validated live on macOS Antigravity Desktop (`SSH: orbit-cloud-sandbox`) running Orbit Kit `orbit-v1.6.1` and StateDOT branding inside an isolated private-IP GCP VPC with zero agency files written to the laptop:*
+*Validated live on macOS Antigravity Desktop (`SSH: orbit-cloud-sandbox`) running Orbit Kit `orbit-v1.6.2` and StateDOT branding inside an isolated private-IP GCP VPC with zero agency files written to the laptop:*
 
 ![Live Antigravity Desktop connected to Wave 4 Cloud Sandbox](docs/screenshots/orbit-wave4-live-sandbox.jpg)
 
@@ -156,10 +156,10 @@ IT Admins monitor every Wave 4 Cloud Sandbox across a project in one keyless GCP
 
 | Bundle (`dist/`) | Tier | Plugins | Skills | Sidecar UI |
 | :--- | :--- | :--- | :---: | :--- |
-| `orbit-layer1-core.zip` | Layer 1 Core (required) | `orbit-hub`, `orbit-onboarding`, `orbit-design`, `orbit-cloud`, `orbit-security`, `orbit-automations` | 35 | `Orbit Hub`, `Orbit Skills`, `Orbit Preview` |
+| `orbit-layer1-core.zip` | Layer 1 Core (required) | `orbit-hub`, `orbit-onboarding`, `orbit-design`, `orbit-cloud`, `orbit-security`, `orbit-automations` | 38 | `Orbit Hub`, `Orbit Skills`, `Orbit Preview` |
 | `orbit-pack-gov.zip` | Layer 2 Pack (default opt-in) | `orbit-pack-gov` | 11 | - |
 | `orbit-pack-higher-ed.zip` | Layer 2 Pack (optional) | `orbit-pack-higher-ed` | 2 | - |
-| `orbit-pack-deepmind-science.zip` | Layer 2 Pack (optional) | `orbit-pack-deepmind-science` | 40 | - |
+| `orbit-pack-deepmind-science.zip` | Layer 2 Pack (optional) | `orbit-pack-deepmind-science` | 5 | - |
 | `orbit-admin.zip` | Layer 2 IT Admin (privileged, opt-in) | `orbit-admin` | 12 | `Orbit Admin` |
 
 ### Four Independent Sync Planes

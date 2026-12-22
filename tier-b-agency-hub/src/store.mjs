@@ -119,8 +119,8 @@ const DEFAULT_BULLETINS = {
       "publishDate": "2027-01-01",
       "category": "setup-tip",
       "badge": "Friday Enablement · Orchestrator",
-      "title": "Plan Once, Execute Fast With Orchestrator",
-      "summary": "Learn when to pair a frontier Gemini 4 Planner with fast Gemini 4 Hydrogen execution for quicker turnaround and lower quota burn on complex tasks.",
+      "title": "Plan Once, Execute Fast With Gemini Helium + Orchestrator",
+      "summary": "Pair a customizable frontier Planner (Gemini Neon, Carbon, or Argon) with Gemini Helium as Orchestrator's default Executor for up to 2x faster turns and >40% fewer output tokens.",
       "ctaLabel": "Try /ob-orchestrator-guide →",
       "localSkillId": "ob-orchestrator-guide"
     },
@@ -591,7 +591,7 @@ function createRepositoryOperations(readState, writeState, onApprovedHook) {
       }));
       const catalog = {
         schemaVersion: '1.0',
-        hubVersion: '1.6.1',
+        hubVersion: '1.6.2',
         orgName: String(orgName || 'Public Sector Agency').slice(0, 80),
         updatedAt: new Date().toISOString(),
         skills: approved.map((s) => ({
@@ -623,7 +623,7 @@ async function publishMirrorObjectsToGcs(mirrorBucket, mirrorPrefix, state, orgN
   const bulletinsJson = JSON.stringify(bulletins, null, 2) + '\n';
   const catalog = {
     schemaVersion: '1.0',
-    hubVersion: '1.6.1',
+    hubVersion: '1.6.2',
     orgName: String(orgName || 'Public Sector Agency').slice(0, 80),
     updatedAt: new Date().toISOString(),
     skills: approved.map((s) => ({

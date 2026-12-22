@@ -57,7 +57,10 @@
     'ob-doc-design': '/ob-doc-design Create a print-ready 1-page stakeholder flyer or executive memo preview.',
     'ob-daily-brief': '/ob-daily-brief Build my concise morning kickoff brief from ~/.gemini/antigravity/plugin_data/orbit-kit/memory/.',
     'ob-weekly-impact': '/ob-weekly-impact Roll up my completed action items and initiative milestones into a 3-altitude impact summary.',
-    'ob-orchestrator-guide': '/ob-orchestrator-guide Show me when to use Orchestrator (Neon, Carbon, Argon) vs standalone models to get faster turnaround and lower quota burn.',
+    'ob-orchestrator-guide': '/ob-orchestrator-guide Show me how to pair a frontier Planner with Gemini Helium (default Orchestrator Executor) or parallel Helium /swarm workers for faster turns and lower quota burn.',
+    'ob-avatar': '/ob-avatar Open the interactive Avatar Studio or generate a transparent-background Nano Banana 3 avatar for my profile or custom agent.',
+    'ob-theme': '/ob-theme Install the animated Matrix Digital Rain theme or build a custom agency-branded Antigravity UI theme.',
+    'ob-nano-banana-3': '/ob-nano-banana-3 Generate a brand-locked transparent PNG icon, hero banner, or illustration with exact hex codes and named typography.',
     'ob-onboard': '/ob-onboard Run the 60-second setup for my Public Sector workspace memory and role profile.',
     'ob-break-down-meeting': '/ob-break-down-meeting Break down my latest meeting notes or recording into a plain-English TL;DR, key themes, and an owner action table.',
     'ob-foia-expert': '/ob-foia-expert Help me structure compliant FOIA / public records search queries and a segregability Vaughn Index checklist.',
@@ -71,12 +74,11 @@
     'ob-admin-deploy-skill-hub': '/ob-admin-deploy-skill-hub Walk through the dry-run Zone 2 Cloud Run + IAP deployment checklist for the Tier B Agency Skill Hub.',
     'ob-admin-user-spend-caps': '/ob-admin-user-spend-caps Run read-only discovery first and prepare a dry-run server-side per-user Antigravity spend cap plan starting in monitor mode.',
     'ob-admin-mdm-policy': '/ob-admin-mdm-policy Check read-only whether an OS admin_settings.json exists, then prepare a validated Antigravity GA MDM pre-login policy and rollback plan.',
-    'ob-alphafold-database-fetch-and-analyze': '/ob-alphafold-database-fetch-and-analyze Fetch and analyze the AlphaFold predicted structure and confidence (pLDDT/PAE) for a UniProt protein.',
-    'ob-alphagenome-single-variant-analysis': '/ob-alphagenome-single-variant-analysis Predict and visualize the regulatory genomic impact of a variant using AlphaGenome.',
+    'ob-literature-search-arxiv': '/ob-literature-search-arxiv Search arXiv for recent AI, engineering, or physics papers and summarize top findings with links.',
+    'ob-literature-search-openalex': '/ob-literature-search-openalex Search OpenAlex across scholarly disciplines for papers, citations, and open-access PDFs.',
     'ob-pubmed-database': '/ob-pubmed-database Search recent peer-reviewed biomedical literature on PubMed and summarize key citations.',
     'ob-clinical-trials-database': '/ob-clinical-trials-database Query ClinicalTrials.gov for active clinical trials by condition, intervention, or sponsor.',
-    'ob-openfda-database': '/ob-openfda-database Look up FDA drug labels, recalls, or adverse event reports from openFDA.',
-    'ob-predictingthepast': '/ob-predictingthepast Restore, date, and attribute an ancient Latin or Greek inscription using Aeneas / Ithaca.',
+    'ob-openfda-database': '/ob-openfda-database Look up FDA drug, device, or food recalls, labels, or adverse event reports from openFDA.',
   });
 
   const DISMISS_KEY = 'orbit-dismissed-bulletins';
@@ -552,18 +554,22 @@
 
   function pickPreviewKind(slugOrKind) {
     const s = String(slugOrKind || '').toLowerCase();
+    if (s.includes('avatar')) return 'avatar';
+    if (s.includes('theme')) return 'theme';
+    if (s.includes('nano-banana')) return 'image';
+    if (s.includes('arxiv') || s.includes('openalex') || s.includes('pubmed') || s.includes('openfda') || s.includes('clinical-trials')) return 'science';
     if (s.includes('dashboard') || s.includes('adoption') || s.includes('token') || s.includes('metric')) return 'dashboard';
     if (s.includes('slide') || s.includes('deck')) return 'slides';
     if (s.includes('sheet') || s.includes('expense') || s.includes('budget')) return 'sheet';
-    if (s.includes('bigquery') || s.includes('sql') || s.includes('datastore') || s.includes('mcp') || s.includes('database') || s.includes('ensembl') || s.includes('clinvar') || s.includes('dbsnp') || s.includes('gnomad') || s.includes('gtex') || s.includes('chembl') || s.includes('pubchem') || s.includes('openfda') || s.includes('opentargets') || s.includes('uniprot') || s.includes('ncbi') || s.includes('pdb') || s.includes('encode') || s.includes('jaspar') || s.includes('ucsc') || s.includes('unibind') || s.includes('quickgo') || s.includes('interpro') || s.includes('embl-ebi')) return 'database';
-    if (s.includes('port-prototype') || s.includes('frontend') || s.includes('browser') || s.includes('web') || s.includes('website-links')) return 'browser';
-    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap') || s.includes('mdm') || s.includes('credentials')) return 'shield';
-    if (s.includes('memory') || s.includes('swarm') || s.includes('research') || s.includes('meeting') || s.includes('followup') || s.includes('contacts') || s.includes('alphafold') || s.includes('alphagenome') || s.includes('foldseek') || s.includes('protein') || s.includes('pymol') || s.includes('reactome') || s.includes('string')) return 'graph';
+    if (s.includes('bigquery') || s.includes('sql') || s.includes('datastore') || s.includes('mcp')) return 'database';
+    if (s.includes('port-prototype') || s.includes('frontend') || s.includes('browser') || s.includes('web')) return 'browser';
+    if (s.includes('security') || s.includes('iam') || s.includes('scrub') || s.includes('drift') || s.includes('badge') || s.includes('wif') || s.includes('spend-cap') || s.includes('mdm')) return 'shield';
+    if (s.includes('memory') || s.includes('swarm') || s.includes('research') || s.includes('meeting') || s.includes('followup') || s.includes('contacts')) return 'graph';
     if (s.includes('automat') || s.includes('refresh') || s.includes('modernize') || s.includes('replace-demo') || s.includes('workflow')) return 'workflow';
     if (s.includes('voice') || s.includes('slop') || s.includes('brief') || s.includes('impact') || s.includes('inbox') || s.includes('live')) return 'voice';
     if (s.includes('foia') || s.includes('redact')) return 'redact';
-    if (s.includes('doc') || s.includes('flyer') || s.includes('notice') || s.includes('policy') || s.includes('legal') || s.includes('rfp') || s.includes('grant') || s.includes('syllabus') || s.includes('intake') || s.includes('literature') || s.includes('pubmed') || s.includes('predictingthepast')) return 'doc';
-    if (s.includes('cloud') || s.includes('deploy') || s.includes('update') || s.includes('bootstrap') || s.includes('model') || s.includes('config') || s.includes('onboard') || s.includes('find-cloud') || s.includes('orchestrator') || s.includes('sci-uv')) return 'terminal';
+    if (s.includes('doc') || s.includes('flyer') || s.includes('notice') || s.includes('policy') || s.includes('legal') || s.includes('rfp') || s.includes('grant') || s.includes('syllabus') || s.includes('intake')) return 'doc';
+    if (s.includes('cloud') || s.includes('deploy') || s.includes('update') || s.includes('bootstrap') || s.includes('model') || s.includes('config') || s.includes('onboard') || s.includes('find-cloud') || s.includes('orchestrator')) return 'terminal';
     return 'skills';
   }
 
@@ -608,7 +614,70 @@
   function buildMiniPreview(kind, accent) {
     const p = THUMB_PALETTES[accent] || THUMB_PALETTES.blue;
     let shapes = [];
-    if (kind === 'dashboard') {
+    if (kind === 'avatar') {
+      shapes = [
+        svgEl('rect', { x: '0', y: '0', width: '148', height: '92', fill: p.bg }),
+        svgEl('circle', { cx: '52', cy: '46', r: '31', fill: p.panel, stroke: '#fbbf24', 'stroke-width': '2.4' }),
+        svgEl('circle', { cx: '52', cy: '38', r: '10', fill: p.hi }),
+        svgEl('path', { d: 'M34 65C37 54 45 50 52 50C59 50 67 54 70 65', fill: p.bar }),
+        svgEl('ellipse', { cx: '52', cy: '46', rx: '36', ry: '13', fill: 'none', stroke: '#60a5fa', 'stroke-width': '1.4', transform: 'rotate(-24 52 46)' }),
+        svgEl('rect', { x: '93', y: '20', width: '44', height: '14', rx: '7', fill: '#0d3b22', stroke: '#4ade80', 'stroke-width': '1' }),
+        svgEl('rect', { x: '93', y: '39', width: '44', height: '14', rx: '7', fill: '#102a63', stroke: '#60a5fa', 'stroke-width': '1' }),
+        svgEl('rect', { x: '93', y: '58', width: '44', height: '14', rx: '7', fill: '#452103', stroke: '#fbbf24', 'stroke-width': '1' }),
+        svgLabel(115, 29.5, 'PNG', '#86efac', 6, 'middle'),
+        svgLabel(115, 48.5, 'SVG', '#93c5fd', 6, 'middle'),
+        svgLabel(115, 67.5, '3D', '#fde68a', 6, 'middle'),
+      ];
+    } else if (kind === 'theme') {
+      shapes = [
+        svgEl('rect', { x: '0', y: '0', width: '148', height: '92', fill: '#020603' }),
+        svgEl('rect', { x: '8', y: '8', width: '132', height: '76', rx: '7', fill: '#061009', stroke: '#22c55e', 'stroke-opacity': '0.55', 'stroke-width': '1.2' }),
+        svgEl('rect', { x: '18', y: '14', width: '4', height: '30', rx: '2', fill: '#22c55e', 'fill-opacity': '0.85' }),
+        svgEl('rect', { x: '29', y: '18', width: '4', height: '38', rx: '2', fill: '#4ade80', 'fill-opacity': '0.65' }),
+        svgEl('rect', { x: '40', y: '12', width: '4', height: '26', rx: '2', fill: '#86efac', 'fill-opacity': '0.9' }),
+        svgEl('rect', { x: '51', y: '22', width: '4', height: '34', rx: '2', fill: '#16a34a', 'fill-opacity': '0.75' }),
+        svgEl('circle', { cx: '82', cy: '32', r: '9', fill: '#0f8938', stroke: '#86efac', 'stroke-width': '1.2' }),
+        svgEl('circle', { cx: '104', cy: '32', r: '9', fill: '#2563eb', stroke: '#93c5fd', 'stroke-width': '1.2' }),
+        svgEl('circle', { cx: '126', cy: '32', r: '9', fill: '#d5a245', stroke: '#fde68a', 'stroke-width': '1.2' }),
+        svgEl('rect', { x: '70', y: '56', width: '62', height: '18', rx: '5', fill: '#0d3b22', stroke: '#4ade80', 'stroke-width': '1' }),
+        svgLabel(101, 67.5, 'Matrix · SVG', '#86efac', 6.2, 'middle'),
+      ];
+    } else if (kind === 'image') {
+      shapes = [
+        svgEl('rect', { x: '0', y: '0', width: '148', height: '92', fill: '#0b101b' }),
+        svgEl('rect', { x: '12', y: '10', width: '74', height: '52', rx: '6', fill: '#1e293b', stroke: p.hi, 'stroke-opacity': '0.45', 'stroke-width': '1.2' }),
+        svgEl('rect', { x: '16', y: '14', width: '12', height: '12', fill: '#334155' }),
+        svgEl('rect', { x: '40', y: '14', width: '12', height: '12', fill: '#334155' }),
+        svgEl('rect', { x: '64', y: '14', width: '12', height: '12', fill: '#334155' }),
+        svgEl('rect', { x: '28', y: '26', width: '12', height: '12', fill: '#334155' }),
+        svgEl('rect', { x: '52', y: '26', width: '12', height: '12', fill: '#334155' }),
+        svgEl('path', { d: 'M49 20C51 29 56 34 65 36C56 38 51 43 49 52C47 43 42 38 33 36C42 34 47 29 49 20Z', fill: '#fbbf24' }),
+        svgEl('rect', { x: '94', y: '12', width: '42', height: '13', rx: '4', fill: '#053254', stroke: '#60a5fa', 'stroke-width': '1' }),
+        svgEl('rect', { x: '94', y: '30', width: '42', height: '13', rx: '4', fill: '#7c3a09', stroke: '#fbbf24', 'stroke-width': '1' }),
+        svgEl('rect', { x: '94', y: '48', width: '42', height: '13', rx: '4', fill: '#5c1412', stroke: '#fca5a5', 'stroke-width': '1' }),
+        svgLabel(115, 21, '#053254', '#bfdbfe', 5.6, 'middle'),
+        svgLabel(115, 39, '#D5A245', '#fde68a', 5.6, 'middle'),
+        svgLabel(115, 57, 'Alpha PNG', '#fecaca', 5.4, 'middle'),
+        svgEl('rect', { x: '12', y: '68', width: '124', height: '15', rx: '4.5', fill: p.bar }),
+        svgLabel(74, 78, 'Nano Banana 3 · Brand Hex', '#ffffff', 6, 'middle'),
+      ];
+    } else if (kind === 'science') {
+      shapes = [
+        ...windowChrome(p, 'RESEARCH'),
+        svgEl('circle', { cx: '34', cy: '44', r: '12', fill: 'none', stroke: p.hi, 'stroke-width': '2' }),
+        svgEl('line', { x1: '43', y1: '53', x2: '52', y2: '62', stroke: p.hi, 'stroke-width': '2.4', 'stroke-linecap': 'round' }),
+        svgEl('circle', { cx: '34', cy: '44', r: '4', fill: '#fbbf24' }),
+        svgEl('rect', { x: '60', y: '29', width: '72', height: '4.5', rx: '2', fill: p.hi }),
+        svgEl('rect', { x: '60', y: '38', width: '58', height: '3.5', rx: '1.5', fill: '#94a3b8' }),
+        svgEl('rect', { x: '60', y: '46', width: '64', height: '3.5', rx: '1.5', fill: '#86efac' }),
+        svgEl('rect', { x: '14', y: '65', width: '38', height: '14', rx: '4', fill: '#102a63', stroke: '#60a5fa', 'stroke-width': '1' }),
+        svgEl('rect', { x: '56', y: '65', width: '38', height: '14', rx: '4', fill: '#0d3b22', stroke: '#4ade80', 'stroke-width': '1' }),
+        svgEl('rect', { x: '98', y: '65', width: '36', height: '14', rx: '4', fill: '#452103', stroke: '#fbbf24', 'stroke-width': '1' }),
+        svgLabel(33, 74.5, 'arXiv', '#93c5fd', 5.8, 'middle'),
+        svgLabel(75, 74.5, 'PubMed', '#86efac', 5.6, 'middle'),
+        svgLabel(116, 74.5, 'FDA', '#fde68a', 5.8, 'middle'),
+      ];
+    } else if (kind === 'dashboard') {
       shapes = [
         ...windowChrome(p, 'KPI'),
         svgEl('rect', { x: '15', y: '28', width: '36', height: '16', rx: '3.5', fill: p.panel }),

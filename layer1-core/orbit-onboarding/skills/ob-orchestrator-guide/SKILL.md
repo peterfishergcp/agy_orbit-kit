@@ -1,74 +1,81 @@
 ---
 name: ob-orchestrator-guide
-description: Guides users on how best to select, prompt, and get peak speed and quota efficiency from Google Antigravity's Orchestrator mode—Orchestrator (Neon), Orchestrator (Carbon), and Orchestrator (Argon)—which dynamically pairs a frontier Gemini 4 Planner with fast Gemini 4 Hydrogen execution inside a single conversation (https://antigravity.google/docs/models#orchestrator). Trigger on /ob-orchestrator-guide, "how to use orchestrator", "orchestrator mode", "Orchestrator (Neon)", "Orchestrator (Carbon)", "Orchestrator (Argon)", "Gemini 4 planner and Hydrogen", or "when should I use Orchestrator vs standalone models".
+description: Guides users on how to select, customize, and get peak speed and quota efficiency from Google Antigravity's Orchestrator mode powered by Gemini Helium (default Executor, up to 2x faster coding turns and >40% fewer output tokens) paired with a customizable frontier Planner (Gemini Neon, Gemini Carbon, Gemini Argon, or Claude Opus 5.5), plus standalone Gemini Helium parallel subagent and /swarm workflows (`https://antigravity.google/blog/gemini-helium-in-google-antigravity/` & `https://antigravity.google/docs/models#orchestrator`). Trigger on /ob-orchestrator-guide, "how to use orchestrator", "gemini helium", "orchestrator mode", "Orchestrator (Neon)", "Orchestrator (Carbon)", "Orchestrator (Argon)", "Gemini Helium executor", "Gemini 4 planner and Helium", or "when should I use Orchestrator vs standalone models".
 ---
 
-# Mastering Orchestrator in Google Antigravity (`/ob-orchestrator-guide`)
+# Mastering Orchestrator & Gemini Helium in Google Antigravity (`/ob-orchestrator-guide`)
 
-Help users get maximum architectural quality, faster completion times, and lower quota consumption from **Orchestrator** (`https://antigravity.google/docs/models#orchestrator`) across the **Antigravity App**, **Antigravity CLI (`agy`)**, and **IDE Extensions**.
+Help users get maximum architectural quality, faster completion times, and far lower quota burn from **Orchestrator** (`https://antigravity.google/docs/models#orchestrator`) and **Gemini Helium** (`https://antigravity.google/blog/gemini-helium-in-google-antigravity/`) across the **Antigravity App**, **Antigravity CLI (`agy`)**, **Antigravity Mobile**, and **IDE Extensions**.
 
 ---
 
-## 1. What Orchestrator Actually Does (Collaborative Planner + Executor, Not a Simple Router)
+## 1. Why Gemini Helium Changes Orchestrator (Dec 2026 Upgrade)
 
-Unlike a one-shot prompt router that picks a single model upfront, **Orchestrator** pairs **two Gemini 4 models inside the same conversation** and hands control back and forth automatically within a single turn:
+**Gemini Helium** is Google's fast, high-efficiency model built specifically for focused execution, high-frequency coding loops, and parallel subagents — and it is now the **default Executor model for Orchestrator** whenever available on your plan, region (`global` and `us`), and client version (App `v2.41.1+` / CLI `v1.5.32+`, falling back cleanly to **Gemini Hydrogen** on earlier builds):
 
-| Selector Option | Planner & Reviewer Model | Implementation Executor | Best Fit |
+- **Efficiency-Class Leader:** Scores **55** on the Artificial Analysis Intelligence Index (v5.1) at `Extra High`, matching **Gemini Hydrogen's** top intelligence score at `High` while using **over 40% fewer output tokens**.
+- **Up to 2x Faster Turns:** Completes coding turns up to **2x faster** at `Extra High` in internal coding tests while cutting repeat file reads by **54%** and flagging unverified assumptions before editing.
+- **Built for Parallel Subagents & `/swarm`:** Reaches **18.9%** on SWE-sweep (up from Hydrogen's **13.5%**) using parallel subagents in Antigravity CLI, cleanly batching parallel file edits, tests, and browser checks.
+- **Available on Every Plan:** Free, Google AI Plus, Pro, Ultra, Gemini Team, Workspace PayGo, and Gemini Enterprise (`Low`, `Medium`, `High` default, and `Extra` / `xhigh`; up to 512K context).
+
+---
+
+## 2. Customizable Planner + Executor Architecture (Not a Static Router)
+
+Unlike a one-shot router that classifies a prompt upfront, **Orchestrator** coordinates **two models bidirectionally inside a single turn** — and now lets you customize **both** the **Orchestrator Model (Planner)** and **Executor Model** plus their thinking levels under **`Settings > Models` (`Models & Usage` in v2.42+) `> Orchestrator Settings`** (or via `/model` in CLI `v1.5.28+` / App `v2.40.0+`, including Gemini Enterprise, GCP PayGo/ADC, Gemini Team, and Workspace PayGo):
+
+| Orchestrator Role | Responsibilities | Supported Models | Default |
 | :--- | :--- | :--- | :--- |
-| **`Orchestrator (Neon)`** | **Gemini 4 Neon** | **Gemini 4 Hydrogen** | **Recommended everyday default** — feature builds, UI updates, dashboards, bug fixes, and multi-file edits. |
-| **`Orchestrator (Argon)`** | **Gemini 4 Argon** | **Gemini 4 Hydrogen** | **Deep multi-file refactors & API/data integrations** needing stronger upfront structural planning before fast execution. |
-| **`Orchestrator (Carbon)`** | **Gemini 4 Carbon** | **Gemini 4 Hydrogen** | **Highest-complexity system architecture & hard debugging** paired with fast Hydrogen code/test execution (Ultra / supported tiers). |
+| **Orchestrator Model (Planner)** | Read-only exploration, concrete plan with re-planning triggers, progress review & recovery | **`Gemini Neon`**, **`Gemini Carbon`**, **`Gemini Argon`** *(Enterprise/GCP)*, **`Claude Opus 5.5`** | **`Gemini Neon (High)`** |
+| **Executor Model** | Fast search, file edits, code generation, builds, tests & verification | **`Gemini Helium`**, **`Gemini Hydrogen`** *(fallback)*, **`Gemini Neon`**, **`Claude Sonnet 5.5`** | **`Gemini Helium (High)`** |
 
 ### The 4-Stage Hand-Off Loop Inside Every Turn
-1. **Stage 1 — Read-Only Planning (`Planner`):** Your message starts with the Planner (`Neon`, `Carbon`, or `Argon`) in a **read-only phase**. It explores files, resolves ambiguities, and writes a concrete implementation plan with explicit **re-planning triggers**. *(If you only ask a question, code review, or explanation requiring no edits, the Planner answers directly without spinning up Hydrogen!)*
-2. **Stage 2 — Fast Execution (`Gemini 4 Hydrogen`):** Once the plan is set, lightweight **Gemini 4 Hydrogen** takes over to edit files, write code, run builds/tests, and verify results against the plan—finishing faster and burning far less quota than running the frontier planner on every tool loop.
-3. **Stage 3 — Automatic Escalation on Friction (`Hydrogen -> Planner`):** If Hydrogen hits an unexpected snag—such as **a verification/test step failing twice**, an API behaving differently than expected, or a design choice the plan didn't settle—it automatically hands control back to the Planner to inspect state, repair the plan, and resume Hydrogen execution.
-4. **Stage 4 — Progress Check & Mid-Flight Steering (`Planner`):** On longer tasks—and **whenever you send a follow-up message while Hydrogen is working**—Hydrogen reports progress to the Planner, which checks completed work against the plan and either wraps up, continues, or updates the plan.
+1. **Stage 1 - Read-Only Planning (`Planner`):** Your prompt starts on the Planner in a read-only phase. It explores files, resolves ambiguities, and writes a concrete plan with explicit re-planning triggers. *(Pure questions, reviews, or explanations answer directly without invoking the Executor.)*
+2. **Stage 2 - High-Speed Execution (`Gemini Helium` default):** Lightweight, disciplined **Gemini Helium** executes searches, file edits, builds, and tests rapidly — cutting output tokens by >40% and repeat file reads by 54% while stretching pooled quota further.
+3. **Stage 3 - Automatic Escalation on Friction (`Executor -> Planner`):** If Helium hits an unexpected snag — such as **a verification step failing twice**, an API mismatch, or an unsettled design trade-off — it automatically hands control back to the Planner to inspect state, repair the plan, and resume execution.
+4. **Stage 4 - Progress Check & Mid-Flight Steering (`Planner`):** On longer runs — and **whenever you send a follow-up message while Helium is working** — the Executor reports back to the Planner to review results, wrap up, or adjust the plan mid-flight without restarting.
 
 ---
 
-## 2. How to Select Orchestrator (& Check Live Rollout Availability)
+## 3. How to Select & Configure Orchestrator + Gemini Helium
 
 ### A. Antigravity App & IDE Extensions
-1. Click the **Model Selector** under the conversation prompt box.
-2. Select **`Orchestrator (Neon)`**, **`Orchestrator (Argon)`**, or **`Orchestrator (Carbon)`** *(hover over the `New` badge next to any option to confirm which Gemini 4 planner it uses)*.
-3. Your choice persists for the rest of the conversation. *(If you switch models while the agent is mid-turn, it finishes the current turn before switching.)*
+1. Click the **Model Selector** under the prompt box and select **`Orchestrator`** (hover over **`Orchestrator`** to override the Planner model and thinking level for the current conversation only).
+2. To set your persistent default **Orchestrator Model (Planner)** and **Executor Model** (for example **`Gemini Neon (High)` + `Gemini Helium (High)`** or **`Gemini Carbon (High)` + `Gemini Helium (High)`**), open **`Settings > Models & Usage > Orchestrator Settings`**.
+3. To run **Gemini Helium standalone** for rapid iteration or parallel subagents, pick **`Gemini Helium`** directly in the model selector (`Low`, `Medium`, `High` default, or `Extra`).
 
 ### B. Antigravity CLI (`agy`)
-- **Check Live Availability on Your Account (Especially During Enterprise Rollouts):**
+- **Check Live Account Catalog:**
   ```bash
   agy models
   ```
-- **Interactive Picker:** Run **`/model`**, select `Orchestrator (Neon)`, `Orchestrator (Argon)`, or `Orchestrator (Carbon)`, and press **`Enter`**.
-- **Launch or Headless Flag (Always Quote the Model Name):**
+- **Interactive Picker:** Run **`/model`**, highlight the single **`Orchestrator`** row, and pick your **Planner**, **Executor** (`Gemini Helium`), and effort levels — or select standalone **`Gemini Helium`** directly.
+- **Launch Flags:**
   ```bash
-  agy --model "Orchestrator (Neon)"
-  agy -p "Add input validation to the intake form and run the unit tests." --model "Orchestrator (Argon)"
+  agy --model gemini-helium-xhigh
+  agy -p "Map all workflows in this repo and draft a cited handoff brief." --model gemini-helium-high
   ```
-
-### Crucial Gotcha: Fixed Reasoning Configuration (`/effort` Does Not Apply)
-- **Orchestrator uses a fixed reasoning configuration**—you cannot set `Low`/`Medium`/`High`/`Extra` on it, and running `/effort` or `--effort` reports: `Effort isn't adjustable for Orchestrator (Argon).`
-- **If Orchestrator Isn't Visible Yet on Your Enterprise License:** While Enterprise rollout completes (or if your org policy restricts selector entries), you can replicate the exact workflow manually in 2 turns: run **`/plan`** on **`Gemini 4 Neon`** (or `Argon` / `Carbon`), approve the plan, and switch the picker to **`Gemini 4 Hydrogen`** to execute!
+- **Enterprise Rollout Note:** Custom Planner + Executor selection works in local App `v2.40.0+` / CLI `v1.5.28+` across Gemini Enterprise, GCP PayGo/ADC, Gemini Team, and Workspace PayGo (`Gemini Helium` in `global` and `us` on App `v2.41.1+` / CLI `v1.5.32+`; earlier builds fall back to `Gemini Carbon (High)` + `Gemini Hydrogen (High)`). On hosted Remote Agents for business/enterprise, standard preset Orchestrator variants apply.
 
 ---
 
-## 3. Decision Matrix: When to Use Orchestrator vs. Standalone Models vs. Swarms
+## 4. Decision Matrix: Orchestrator (Helium) vs. Standalone Helium vs. Frontier vs. Swarms
 
 | Workload Pattern | Best Choice in Antigravity | Why |
 | :--- | :--- | :--- |
-| **Day-to-day feature work, bug fixes, `/ob-dashboard` builds, multi-file refactoring & test repair** | **`Orchestrator (Neon)`** or **`Orchestrator (Argon)`** *(Recommended Default)* | Frontier planning + review quality with Hydrogen execution speed and significantly lower quota burn (`/ob-token-usage`). |
-| **Designing distributed systems from scratch, subtle concurrency race conditions, or statutory/security audits where every step needs frontier depth** | **Standalone `Gemini 4 Carbon / Argon / Neon`** *(with `High` or `Extra` / `xhigh` effort)* or **`Claude Opus 5.5 (High)`** | Every intermediate deduction stays on the frontier model, and you control exact thinking effort (`--effort xhigh`). |
-| **Well-defined edits needing zero planning phase** (package bumps, boilerplate, doc updates, unit tests for clean functions, `/ob-daily-brief` summaries) | **Standalone `Gemini 4 Hydrogen`** or **`Gemini 3.8 Flash`** | Skips the read-only Planner phase completely for instant single-model execution. |
-| **Parallel multi-perspective work or cold-start adversarial verification** (`/ob-swarm-prep`, 4-angle security/code review) | **Subagents, `/swarm`, `/boost`, or `/teamwork`** | Orchestrator runs sequentially inside **one single agent**; use subagents/Swarm when multiple agents must work **in parallel** or review blind. |
+| **Day-to-day feature work, bug fixes, `/ob-dashboard` builds, multi-file refactors & test repair** | **`Orchestrator` (`Neon` or `Carbon` Planner + `Gemini Helium` Executor)** *(Recommended Default)* | Frontier planning & recovery with Helium's 2x faster turns, >40% lower output token burn, and 54% fewer redundant reads (`/ob-token-usage`). |
+| **High-frequency coding edits, well-scoped updates, docs, tests, or fast codebase exploration** | **Standalone `Gemini Helium`** (`High` default or `Extra` / `xhigh`) | Skips the read-only Planner phase for instant, disciplined single-model execution available on all plans. |
+| **Parallel multi-file mapping, independent audits, or multi-worktree execution** (`/swarm`, `/ob-swarm-prep`) | **`/swarm` or parallel subagents on `Gemini Helium`** | Batches parallel tool calls cleanly across concurrent workers (for example, 4 Helium workers mapping workflows and drafting a cited brief simultaneously). |
+| **Deep single-thread architecture, subtle concurrency bugs, or legal/security redlines where every step needs frontier depth** | **Standalone `Gemini Neon` / `Carbon` / `Argon` (`High`/`Extra`)** or **`Claude Opus 5.5 (`High`/`Max`)`** | Keeps every intermediate deduction on the frontier model with full manual `/effort` control. |
 
 ---
 
-## 4. Five Rules for Prompting Orchestrator Like an Expert
+## 5. Five Rules for Prompting Orchestrator + Gemini Helium Like an Expert
 
-Load `./references/orchestrator_prompt_patterns.md` when the user wants copy-paste starter prompts for their task, and apply these 5 high-leverage habits:
+Load `./references/orchestrator_prompt_patterns.md` for copy-paste starter prompts (including the **4-Worker Helium `/swarm` Repo Map** and **Neon/Carbon + Helium Executor** templates), and apply these 5 habits:
 
-1. **Include a Concrete Verification Command or Acceptance Criterion:** Because Hydrogen automatically escalates back to the Planner **when a verification check fails twice**, naming the exact test, build, or validation check upfront (for example, *"run `npm test` and verify zero TypeScript errors"*) turns Stage 3 self-healing into a deterministic safety net.
-2. **Front-Load Constraints & Non-Goals in Message 1:** The Planner starts every turn in a **read-only exploration phase**. Stating architectural boundaries upfront (*"keep existing DB schema untouched; only edit `src/intake/`"*) prevents Hydrogen from wasting tool loops on out-of-scope files.
-3. **Steer Mid-Flight Instead of Canceling:** If you spot a requirement tweak while `Gemini 4 Hydrogen` is editing files, **just send a short message**—Orchestrator automatically routes your mid-run message + Hydrogen's progress back to the **Planner** to update the plan cleanly without losing work!
-4. **Don't Over-Decompose Into Micro-Prompts:** Sending 12 tiny one-line prompts forces 12 separate read-only Planner phases. Give Orchestrator a cohesive feature slice (3–8 files + verification) so 1 Planner pass drives 15 fast Hydrogen execution steps.
-5. **Pair with `/compact` Between Milestones:** After Orchestrator finishes and verifies a major feature, run **`/compact`** (or check **`/ob-token-usage`**) before starting the next milestone so future Planner read-only phases stay fast and lean.
+1. **Name an Explicit Verification Command:** Because the Executor escalates back to the Planner **when a verification check fails twice**, naming the exact test or build command upfront (*"run `npm test` and confirm zero lint/type errors"*) turns Stage 3 self-healing into an automatic safety net.
+2. **Front-Load Constraints & Non-Goals in Message 1:** Give the Planner clean boundaries (*"leave database migrations untouched; edit only `src/intake/`"*) during its read-only pass so Helium executes cleanly on the first sweep.
+3. **Use Standalone `Gemini Helium` for Parallel Workers & `/swarm`:** When splitting repo mapping, test suites, or multi-angle checks across 3-4 parallel workers, Helium delivers the best intelligence-per-token and wall-clock speed.
+4. **Steer Mid-Flight Instead of Canceling:** Send a short message while Helium is editing — Orchestrator automatically folds your note and Helium's progress back to the Planner without discarding completed work.
+5. **Pair with `/compact` & `/ob-token-usage` Between Milestones:** Keep context lean after each verified milestone so subsequent Planner passes stay fast and quota stays healthy.

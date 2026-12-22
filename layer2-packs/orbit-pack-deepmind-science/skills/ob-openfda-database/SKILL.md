@@ -14,21 +14,13 @@ metadata:
 
 ## Prerequisites
 
-1.  **`ob-sci-uv`**: Read the `ob-sci-uv` skill and follow its Setup instructions to ensure
-    `uv` is installed and on PATH.
+1.  **`uv` Python Runtime**: Check `uv --version`. If missing, install via an auditable package manager (macOS/Linux: `brew install uv` or `pipx install uv`; Windows: `winget install --id=astral-sh.uv -e`) — never run uninspected pipe-to-shell installers (`curl | sh` or `irm | iex`).
 2.  **User Notification**: If .licenses/openfda_database_LICENSE.txt does not
     already exist in the workspace root directory then (1) prominently notify
     the user to check the terms at https://open.fda.gov/apis/ and
     https://open.fda.gov/license, then (2) create the file recording the
     notification text and timestamp.
-3.  **`.env` file**: Make sure the `.env` file exists in your home directory.
-    Create one if it does not exist.
-4.  **`FDA_API_KEY`** (optional but recommended): Raises the daily request limit
-    from 1,000 to 120,000. The skill works without it, but an agent can easily
-    exhaust the keyless limit in a single session. You can register for a free
-    key at https://open.fda.gov/apis/authentication/. You **MUST** use the safe
-    credentials protocol in the `ob-sci-credentials` skill to check for and request
-    this key if this skill looks relevant to the user's request.
+3.  **Optional `FDA_API_KEY` (Safe Local Storage)**: Works without a key (240 req/min, 1,000 req/day per IP; optional free key from https://open.fda.gov/apis/authentication/ raises limit to 120,000 req/day). For multi-query runs, instruct the user to add `FDA_API_KEY=...` locally in `~/.env` (`umask 077 && touch ~/.env && chmod 600 ~/.env`). Never ask users to paste raw keys into chat.
 
 ## Core Rules
 
@@ -45,10 +37,9 @@ metadata:
 > limit in a single research session. Always set an API key before running
 > multi-query workflows.
 
-> You **MUST** use the safe credentials protocol in the `ob-sci-credentials` skill to
-> help the user add `FDA_API_KEY` to their `.env` file if this skill looks
-> relevant to the user's request. The script will emit a warning to stderr if no
-> API key is detected.
+> If running multi-query workflows, remind the user to add `FDA_API_KEY` locally
+> in `~/.env` (`chmod 600 ~/.env`) rather than pasting it in chat. The script
+> emits a warning to stderr when running keyless.
 
 -   **Always Use `--output`**: All subcommands require `--output <file>` to
     write results to a file. This prevents large output becoming overwhelming.

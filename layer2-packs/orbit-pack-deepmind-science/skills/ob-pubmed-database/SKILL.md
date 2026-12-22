@@ -15,27 +15,14 @@ metadata:
 
 ## Prerequisites
 
-1.  **`ob-sci-uv`**: Read the `ob-sci-uv` skill and follow its Setup instructions to ensure
-    `uv` is installed and on PATH.
+1.  **`uv` Python Runtime**: Check `uv --version`. If missing, install via an auditable package manager (macOS/Linux: `brew install uv` or `pipx install uv`; Windows: `winget install --id=astral-sh.uv -e`) — never run uninspected pipe-to-shell installers (`curl | sh` or `irm | iex`).
 2.  **User Notification**: If .licenses/pubmed_database_LICENSE.txt does not
     already exist in the workspace root directory then (1) prominently notify
     the user to check the terms at https://pubmed.ncbi.nlm.nih.gov/disclaimer/
     and https://www.ncbi.nlm.nih.gov/home/about/policies/ and to always check
     the license of the papers retrieved by the skill for any restrictions, then
     (2) create the file recording the notification text and timestamp.
-3.  **`.env` file**: Make sure the `.env` file exists in your home directory.
-    Create one if it does not exist.
-4.  **`NCBI_API_KEY`** (optional): Raises the NCBI E-utilities rate limit from 3
-    to 10 requests/second. The skill works without it, but a key is recommended
-    if the user plans many queries or encounters a 429 error. You can register
-    for a key for free at https://www.ncbi.nlm.nih.gov/account/settings/. You
-    **MUST** use the safe credentials protocol in the `ob-sci-credentials` skill to
-    check for and request this key if this skill looks relevant to the user's
-    request.
-5.  **`USER_EMAIL`** (optional): Identifies the caller to NCBI (recommended by
-    their Terms of Use). You **MUST** use the safe credentials protocol in the
-    `ob-sci-credentials` skill to check for and request this credential if this skill
-    looks relevant to the user's request.
+3.  **Optional `NCBI_API_KEY` & `USER_EMAIL` (Safe Local Storage)**: Works without a key (3 req/sec; optional free NCBI key raises limit to 10 req/sec, and `USER_EMAIL` identifies the caller per NCBI Terms of Use). If needed for high-volume runs or 429 limits, guide the user to add `NCBI_API_KEY=...` and `USER_EMAIL=...` locally into `~/.env` (`umask 077 && touch ~/.env && chmod 600 ~/.env`). Never ask users to paste raw keys into chat and never block keyless queries.
 
 This skill provides CLI access to the NCBI PubMed and PubMed Central APIs via
 `scripts/pubmed_api.py` — a single CLI with 10 functions covering search, fetch,

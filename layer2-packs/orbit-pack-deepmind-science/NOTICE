@@ -5,7 +5,7 @@ Ported and hardened for Orbit Kit for Antigravity from Google DeepMind Science S
   Copyright 2026 Google LLC
 
 Orbit Kit Adaptations:
-  - Namespaced all 40 skills under the isolated `ob-*` slash-command prefix (`ob-sci-uv`, `ob-sci-credentials`, `ob-*`) so this pack coexists cleanly alongside personal skills or other installed Antigravity plugins.
+  - Curated 5 broadly useful Public Sector / Higher Ed / Public Health skills (`ob-literature-search-arxiv`, `ob-literature-search-openalex`, `ob-pubmed-database`, `ob-openfda-database`, `ob-clinical-trials-database`) namespaced under the isolated `ob-*` slash-command prefix with inline auditable `uv` and safe `.env` setup guidance so this pack coexists cleanly alongside personal skills or other installed Antigravity plugins.
   - Hardened `ob-sci-uv` to replace blind pipe-to-shell commands (`curl | sh` / `irm | iex`) with auditable package-manager installs (`brew`, `winget`, `pipx`, or download-inspect-execute) and corporate TLS/IT approval guidance.
   - Hardened `ob-predictingthepast` to render HTML dashboards via zero-server Orbit Preview / Side-Pane HTML artifacts instead of `python -m http.server --bind 0.0.0.0`, and documented the official DeepMind `ithaca-resources` GCS checkpoint allowlist.
   - Hardened `ob-sci-credentials` to write `~/.env` with owner-only permissions (`umask 077` / `chmod 600`) and avoid storing GCP Service Account JSON keys in `.env`.

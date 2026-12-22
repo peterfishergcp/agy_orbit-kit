@@ -13,8 +13,7 @@ metadata:
 
 ## Prerequisites
 
-1.  **`ob-sci-uv`**: Read the `ob-sci-uv` skill and follow its Setup instructions to ensure
-    `uv` is installed and on PATH.
+1.  **`uv` Python Runtime**: Check `uv --version`. If missing, install via an auditable package manager (macOS/Linux: `brew install uv` or `pipx install uv`; Windows: `winget install --id=astral-sh.uv -e`) — never run uninspected pipe-to-shell installers (`curl | sh` or `irm | iex`).
 2.  **User Notification**: If .licenses/literature_search_arxiv_LICENSE.txt does
     not already exist in the workspace root directory then (1) prominently
     notify the user to check the terms at

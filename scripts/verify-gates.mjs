@@ -14,8 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CHECK_TAG_BUMP = process.argv.includes('--check-tag-bump');
-const EXPECTED_VERSION = '1.6.1';
-const EXPECTED_TAG = 'orbit-v1.6.1';
+const EXPECTED_VERSION = '1.6.2';
+const EXPECTED_TAG = 'orbit-v1.6.2';
 
 const BINARY_EXTS = new Set(['.exe', '.dll', '.so', '.dylib', '.pyd', '.bin', '.node', '.wasm']);
 const TEXT_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml', '.js', '.mjs', '.css', '.html', '.svg', '.ps1', '.sh', '.sql']);
@@ -298,10 +298,10 @@ gate('G07', 'Plugin manifests, sidecar descriptors & SKILL.md frontmatter', () =
       throw new Error(`Invalid sidecar.json in ${sc.dir}`);
     }
   }
-  if (PLUGIN_DIRS.length !== 10 || skillCount !== 100) {
-    throw new Error(`Expected 10 plugins and 100 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
+  if (PLUGIN_DIRS.length !== 10 || skillCount !== 68) {
+    throw new Error(`Expected 10 plugins and 68 skills, found ${PLUGIN_DIRS.length} plugins and ${skillCount} skills`);
   }
-  return '10 plugins, 4 sidecars, 100 skills verified (0 .disabled)';
+  return '10 plugins, 4 sidecars, 68 skills verified (0 .disabled)';
 });
 
 // G08: node --check syntax validation on every .js and .mjs file
